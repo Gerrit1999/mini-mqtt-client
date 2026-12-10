@@ -21,6 +21,9 @@ header:
   connect: 连接
   disconnect: 断开
   connecting: 连接中
+  update: "更新 {version}"
+  updating: 更新中
+  updatingProgress: "更新中 {progress}%"
   settings: 设置
   window:
     controls: 窗口控制

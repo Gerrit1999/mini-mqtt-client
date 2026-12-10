@@ -54,33 +54,54 @@
     </template>
 
     <div class="header-right" data-tauri-drag-region>
-      <div v-if="activeServer" class="header-controls">
-        <el-button
-          v-if="connectionStatus === 'disconnected' || connectionStatus === 'error'"
-          type="primary"
-          size="small"
-          :icon="Connection"
-          :loading="connecting"
-          @click="handleConnect"
+      <div v-if="hasHeaderActions" class="header-controls">
+        <el-tooltip
+          v-if="showUpdateButton"
+          :content="updateButtonTooltip"
+          placement="bottom"
         >
-          {{ $t('header.connect') }}
-        </el-button>
-        <el-button
-          v-else-if="connectionStatus === 'connected' || connectionStatus === 'reconnecting'"
-          type="danger"
-          size="small"
-          plain
-          :icon="SwitchButton"
-          @click="handleDisconnect"
-        >
-          {{ $t('header.disconnect') }}
-        </el-button>
-        <el-button v-else type="warning" size="small" :loading="true" disabled>
-          {{ $t('header.connecting') }}
-        </el-button>
+          <el-button
+            size="small"
+            class="header-update-btn tabular-nums"
+            :type="updateButtonType"
+            plain
+            :icon="updateButtonIcon"
+            :loading="isUpdateBusy"
+            :disabled="updaterStore.phase === 'installing'"
+            @click="handleUpdateClick"
+          >
+            {{ updateButtonLabel }}
+          </el-button>
+        </el-tooltip>
+
+        <template v-if="activeServer">
+          <el-button
+            v-if="connectionStatus === 'disconnected' || connectionStatus === 'error'"
+            type="primary"
+            size="small"
+            :icon="Connection"
+            :loading="connecting"
+            @click="handleConnect"
+          >
+            {{ $t('header.connect') }}
+          </el-button>
+          <el-button
+            v-else-if="connectionStatus === 'connected' || connectionStatus === 'reconnecting'"
+            type="danger"
+            size="small"
+            plain
+            :icon="SwitchButton"
+            @click="handleDisconnect"
+          >
+            {{ $t('header.disconnect') }}
+          </el-button>
+          <el-button v-else type="warning" size="small" :loading="true" disabled>
+            {{ $t('header.connecting') }}
+          </el-button>
+        </template>
       </div>
       <span
-        v-if="activeServer"
+        v-if="hasHeaderActions"
         class="window-controls-sep"
         aria-hidden="true"
         data-tauri-drag-region
@@ -95,13 +116,16 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   Connection,
+  Download,
   Expand,
+  RefreshRight,
   SwitchButton,
 } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import WindowControls from "./WindowControls.vue";
 import { useServerStore } from "@/stores/server";
 import { useMqttStore } from "@/stores/mqtt";
+import { useUpdaterStore } from "@/stores/updater";
 import type { MqttServer } from "@/types/mqtt";
 import { formatMqttOsError } from "@/utils/mqttErrorHandler";
 
@@ -120,7 +144,60 @@ const { t } = useI18n();
 
 const serverStore = useServerStore();
 const mqttStore = useMqttStore();
+const updaterStore = useUpdaterStore();
 const connecting = ref(false);
+
+const showUpdateButton = computed(() => Boolean(updaterStore.info?.hasUpdate));
+const hasHeaderActions = computed(() => Boolean(activeServer.value) || showUpdateButton.value);
+const isUpdateBusy = computed(
+  () => updaterStore.phase === "downloading" || updaterStore.phase === "installing"
+);
+const updateButtonType = computed<"primary" | "success" | "warning">(() => {
+  if (updaterStore.phase === "ready") return "success";
+  if (updaterStore.phase === "installing") return "warning";
+  return "primary";
+});
+const updateButtonIcon = computed(() => {
+  if (isUpdateBusy.value) return undefined;
+  return updaterStore.phase === "ready" ? RefreshRight : Download;
+});
+const updateButtonLabel = computed(() => {
+  const version = updaterStore.info?.latestVersion ?? "";
+  if (updaterStore.phase === "downloading") {
+    return updaterStore.progress !== null
+      ? t("header.updatingProgress", { progress: updaterStore.progress })
+      : t("header.updating");
+  }
+  if (updaterStore.phase === "installing") {
+    return t("header.updating");
+  }
+  return t("header.update", { version });
+});
+const updateButtonTooltip = computed(() => {
+  if (updaterStore.phase === "ready") {
+    return t("updater.restart");
+  }
+  return t(`updater.phases.${updaterStore.phase}`);
+});
+
+async function handleUpdateClick() {
+  if (!updaterStore.info?.hasUpdate) return;
+  if (updaterStore.deferred) {
+    updaterStore.deferred = false;
+    return;
+  }
+  if (updaterStore.canInstall) {
+    try {
+      await updaterStore.install();
+    } catch {
+      // Updater store reports interactive errors.
+    }
+    return;
+  }
+  if (updaterStore.canDownload) {
+    await updaterStore.download();
+  }
+}
 
 const formatServerAddress = (server: MqttServer): string => {
   const protocol = server.protocol ?? (server.use_tls ? "mqtts" : "mqtt");
@@ -371,6 +448,10 @@ const handleDisconnect = async () => {
   gap: 8px;
   padding-right: 12px;
   flex-shrink: 0;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
 .window-controls-sep {

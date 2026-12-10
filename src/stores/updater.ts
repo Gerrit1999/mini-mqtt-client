@@ -9,6 +9,9 @@ import { errorLogBuffer } from '@/utils/errorLogBuffer'
 import { useMqttStore } from './mqtt'
 import { getUpdateImpacts } from '@/composables/useUpdateProtection'
 
+const STARTUP_CHECK_DELAY_MS = 8000
+const AUTO_CHECK_INTERVAL_MS = 30 * 60 * 1000
+
 export const useUpdaterStore = defineStore('updater', () => {
   const phase = ref<'idle' | 'checking' | 'available' | 'skipped' | 'up_to_date' | 'downloading' | 'ready' | 'installing'>('idle')
   const info = ref<{ hasUpdate: boolean; latestVersion: string; currentVersion: string; date?: string; body?: string } | null>(null)
@@ -31,6 +34,7 @@ export const useUpdaterStore = defineStore('updater', () => {
   const canDownload = computed(() => !!info.value?.hasUpdate && !downloaded && phase.value === 'available')
   const canInstall = computed(() => !!info.value?.hasUpdate && downloaded && phase.value === 'ready')
   let timer: ReturnType<typeof setTimeout> | undefined
+  let intervalTimer: ReturnType<typeof setInterval> | undefined
   let initialized = false
   let disposed = false
   let checking: Promise<typeof info.value> | undefined
@@ -61,7 +65,7 @@ export const useUpdaterStore = defineStore('updater', () => {
     localStorage.setItem('mqtt-client-update-auto-check', String(settings.autoCheck))
     localStorage.setItem('mqtt-client-update-auto-download', String(settings.autoDownload))
   }
-  async function check({ interactive = false } = {}) {
+  async function check({ interactive = false, force = false } = {}) {
     const now = Date.now()
     const requestGeneration = generation
     if (disposed) return null
@@ -70,7 +74,16 @@ export const useUpdaterStore = defineStore('updater', () => {
       return info.value
     }
     if (!checking) {
-      if (!interactive && (!autoCheck.value || (lastCheckedAt.value > 0 && now >= lastCheckedAt.value && now - lastCheckedAt.value < 86400000))) return info.value
+      if (
+        !interactive &&
+        (!autoCheck.value ||
+          (!force &&
+            lastCheckedAt.value > 0 &&
+            now >= lastCheckedAt.value &&
+            now - lastCheckedAt.value < AUTO_CHECK_INTERVAL_MS))
+      ) {
+        return info.value
+      }
       lastCheckedAt.value = now
       localStorage.setItem('mqtt-client-update-last-checked-at', String(now))
       const previous = phase.value
@@ -169,7 +182,14 @@ export const useUpdaterStore = defineStore('updater', () => {
   function initialize() {
     if (initialized || disposed) return
     initialized = true
-    timer = setTimeout(() => { void check() }, 8000)
+    timer = setTimeout(() => {
+      if (disposed) return
+      void check({ force: true })
+      intervalTimer = setInterval(() => {
+        if (disposed) return
+        void check()
+      }, AUTO_CHECK_INTERVAL_MS)
+    }, STARTUP_CHECK_DELAY_MS)
   }
   function impacts() {
     const mqtt = [...useMqttStore().connectionStates].flatMap(([id, state]) =>
@@ -278,6 +298,9 @@ export const useUpdaterStore = defineStore('updater', () => {
     disposed = true
     generation++
     clearTimeout(timer)
+    clearInterval(intervalTimer)
+    timer = undefined
+    intervalTimer = undefined
     cancelConfirmation?.()
     pending = null
     info.value = null

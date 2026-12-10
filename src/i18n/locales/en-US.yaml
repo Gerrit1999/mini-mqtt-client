@@ -21,6 +21,9 @@ header:
   connect: Connect
   disconnect: Disconnect
   connecting: Connecting
+  update: "Update {version}"
+  updating: Updating
+  updatingProgress: "Updating {progress}%"
   settings: Settings
   window:
     controls: Window controls

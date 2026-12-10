@@ -36,18 +36,32 @@ it('shares a pending startup check with manual callers and reports its result', 
 })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
-it('delays the startup check eight seconds and persists the daily throttle across restarts', async () => {
+it('checks on every startup after eight seconds and repeats every 30 minutes until disposed', async () => {
   const updater = useUpdaterStore()
   updater.initialize()
   await vi.advanceTimersByTimeAsync(7999)
   expect(native.check).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
   expect(updater.phase).toBe('up_to_date')
-  await updater.dispose()
-  setActivePinia(createPinia())
-  useUpdaterStore().initialize()
-  await vi.advanceTimersByTimeAsync(8000)
   expect(native.check).toHaveBeenCalledTimes(1)
+
+  // Periodic 30-minute check while running
+  await vi.advanceTimersByTimeAsync(30 * 60 * 1000 - 1)
+  expect(native.check).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(native.check).toHaveBeenCalledTimes(2)
+
+  // Restarting immediately still checks on startup despite persisted lastCheckedAt
+  await updater.dispose()
+  await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+  expect(native.check).toHaveBeenCalledTimes(2)
+
+  setActivePinia(createPinia())
+  const restarted = useUpdaterStore()
+  restarted.initialize()
+  await vi.advanceTimersByTimeAsync(8000)
+  expect(native.check).toHaveBeenCalledTimes(3)
+  await restarted.dispose()
 })
 
 it('downloads once in the background, exposes progress, and never installs on completion', async () => {
