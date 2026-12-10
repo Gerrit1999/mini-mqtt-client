@@ -1,4 +1,8 @@
-use crate::db::models::{MessageCleanupResult, MessageHistory, PublishPayload};
+use crate::db::models::{
+    MessageCleanupResult, MessageHistory, PublishPayload, SearchMessageHistoryRequest,
+    SearchMessageHistoryResponse,
+};
+use crate::db::search;
 use crate::db::Storage;
 use crate::mqtt::{MqttManager, PublishRuntimeStatus};
 use tauri::State;
@@ -55,6 +59,9 @@ pub async fn save_received_messages(
     if bytes > 64 * 1024 * 1024 {
         return Err("Receive history batch exceeds 64 MiB".to_string());
     }
+    if !storage.get_persist_message_history() {
+        return Ok(Vec::new());
+    }
     let histories = messages
         .into_iter()
         .map(ReceivedHistoryInput::into_history)
@@ -91,57 +98,97 @@ pub async fn publish_message(
     }
     validate_payload_format(&message.format)?;
     let payload_bytes = message.payload_bytes;
+    let persist_history = storage.get_persist_message_history();
 
-    let history = MessageHistory {
+    if persist_history {
+        let history = MessageHistory {
+            id: None,
+            server_id,
+            topic: message.topic.clone(),
+            payload: Some(message.payload.clone()),
+            payload_format: Some(message.format.clone()),
+            direction: "publish".to_string(),
+            qos: message.qos,
+            retain: message.retain,
+            created_at: None,
+            operation_id: Some(operation_id.clone()),
+            publish_status: Some(PublishRuntimeStatus::Pending.as_str().to_string()),
+            packet_id: None,
+            publish_error: None,
+            sent_at: None,
+            confirmed_at: None,
+        };
+        storage.create_message(history)?;
+
+        return match mqtt_manager
+            .publish_tracked(
+                server_id,
+                operation_id.clone(),
+                message.topic,
+                payload_bytes,
+                message.qos as u8,
+                message.retain,
+            )
+            .await
+        {
+            Ok(result) => storage.update_publish_state(
+                &operation_id,
+                result.status.as_str(),
+                result.packet_id,
+                None,
+            ),
+            Err(error) => {
+                if let Err(persistence_error) = storage.update_publish_state(
+                    &operation_id,
+                    PublishRuntimeStatus::Failed.as_str(),
+                    None,
+                    Some(&error),
+                ) {
+                    return Err(format!(
+                        "{error}; failed to persist publish failure: {persistence_error}"
+                    ));
+                }
+                Err(error)
+            }
+        };
+    }
+
+    let result = mqtt_manager
+        .publish_tracked(
+            server_id,
+            operation_id.clone(),
+            message.topic.clone(),
+            payload_bytes,
+            message.qos as u8,
+            message.retain,
+        )
+        .await?;
+
+    let now = chrono::Utc::now().to_rfc3339();
+    let sent_at = matches!(
+        result.status,
+        PublishRuntimeStatus::Sent | PublishRuntimeStatus::Confirmed
+    )
+    .then(|| now.clone());
+    let confirmed_at = matches!(result.status, PublishRuntimeStatus::Confirmed).then(|| now.clone());
+
+    Ok(MessageHistory {
         id: None,
         server_id,
-        topic: message.topic.clone(),
+        topic: message.topic,
         payload: Some(message.payload),
         payload_format: Some(message.format),
         direction: "publish".to_string(),
         qos: message.qos,
         retain: message.retain,
-        created_at: None,
-        operation_id: Some(operation_id.clone()),
-        publish_status: Some(PublishRuntimeStatus::Pending.as_str().to_string()),
-        packet_id: None,
+        created_at: Some(now),
+        operation_id: Some(operation_id),
+        publish_status: Some(result.status.as_str().to_string()),
+        packet_id: result.packet_id.map(i32::from),
         publish_error: None,
-        sent_at: None,
-        confirmed_at: None,
-    };
-    storage.create_message(history)?;
-
-    match mqtt_manager
-        .publish_tracked(
-            server_id,
-            operation_id.clone(),
-            message.topic,
-            payload_bytes,
-            message.qos as u8,
-            message.retain,
-        )
-        .await
-    {
-        Ok(result) => storage.update_publish_state(
-            &operation_id,
-            result.status.as_str(),
-            result.packet_id,
-            None,
-        ),
-        Err(error) => {
-            if let Err(persistence_error) = storage.update_publish_state(
-                &operation_id,
-                PublishRuntimeStatus::Failed.as_str(),
-                None,
-                Some(&error),
-            ) {
-                return Err(format!(
-                    "{error}; failed to persist publish failure: {persistence_error}"
-                ));
-            }
-            Err(error)
-        }
-    }
+        sent_at,
+        confirmed_at,
+    })
 }
 
 #[tauri::command]
@@ -155,6 +202,7 @@ pub async fn save_received_message(
     retain: bool,
     timestamp: Option<String>,
 ) -> Result<MessageHistory, String> {
+    let created_at = timestamp.clone();
     let history = MessageHistory {
         id: None,
         server_id,
@@ -172,6 +220,13 @@ pub async fn save_received_message(
         sent_at: None,
         confirmed_at: None,
     };
+
+    if !storage.get_persist_message_history() {
+        return Ok(MessageHistory {
+            created_at: created_at.or_else(|| Some(chrono::Utc::now().to_rfc3339())),
+            ..history
+        });
+    }
 
     storage.create_message(history)
 }
@@ -200,6 +255,28 @@ pub async fn cleanup_message_history(
     vacuum: Option<bool>,
 ) -> Result<MessageCleanupResult, String> {
     storage.cleanup_message_history(vacuum.unwrap_or(false))
+}
+
+#[tauri::command]
+pub async fn search_message_history(
+    storage: State<'_, Storage>,
+    request: SearchMessageHistoryRequest,
+) -> Result<SearchMessageHistoryResponse, String> {
+    let db_path = storage.get_message_db_path().clone();
+    tokio::task::spawn_blocking(move || search::search_message_history(&db_path, request))
+        .await
+        .map_err(|e| format!("Search task failed: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_history_topics(
+    storage: State<'_, Storage>,
+    server_id: i64,
+) -> Result<Vec<String>, String> {
+    let db_path = storage.get_message_db_path().clone();
+    tokio::task::spawn_blocking(move || search::get_history_topics(&db_path, server_id))
+        .await
+        .map_err(|e| format!("Topics query failed: {e}"))?
 }
 
 #[cfg(test)]

@@ -1,9 +1,11 @@
 pub mod models;
+pub mod search;
 
 use crate::commands::validation::{validate_server, validate_subscription};
 use models::{
     CommandTemplate, CreateEnvVariableRequest, CreateScriptRequest, CreateTemplateRequest,
-    EnvVariable, MessageCleanupResult, MessageHistory, MqttServer, Script, Subscription,
+    EnvVariable, MessageCleanupResult, MessageHistory, MessageHistoryStats, MqttServer, Script,
+    SearchMessageHistoryRequest, SearchMessageHistoryResponse, Subscription,
     UpdateEnvVariableRequest, UpdateScriptRequest, UpdateSubscriptionRequest,
     UpdateTemplateRequest,
 };
@@ -19,7 +21,7 @@ use tauri::Manager;
 
 /// `CommandTemplate.server_id` for templates visible on every connection (not a real broker id).
 const GLOBAL_TEMPLATE_SERVER_ID: i64 = 0;
-const MESSAGE_DB_SCHEMA_VERSION: i64 = 2;
+const MESSAGE_DB_SCHEMA_VERSION: i64 = 3;
 pub const DEFAULT_MESSAGE_LIMIT: usize = 1000;
 pub const MIN_MESSAGE_LIMIT: usize = 100;
 pub const MAX_MESSAGE_LIMIT: usize = 10000;
@@ -32,6 +34,7 @@ pub const MAX_MESSAGE_RETENTION_DAYS: u32 = 3650;
 pub const DEFAULT_MESSAGE_RETENTION_COUNT: usize = 100000;
 pub const MIN_MESSAGE_RETENTION_COUNT: usize = 1000;
 pub const MAX_MESSAGE_RETENTION_COUNT: usize = 10_000_000;
+pub const DEFAULT_PERSIST_MESSAGE_HISTORY: bool = true;
 
 #[derive(Debug, serde::Serialize, serde::Deserialize, Default)]
 pub struct AppData {
@@ -72,6 +75,8 @@ pub struct AppConfig {
     pub message_retention_days: Option<u32>,
     #[serde(default)]
     pub message_retention_count: Option<usize>,
+    #[serde(default)]
+    pub persist_message_history: Option<bool>,
 }
 
 pub struct Storage {
@@ -186,6 +191,33 @@ impl Storage {
             Some(sanitize_message_retention_count(Some(retention_count)));
         drop(config);
         self.save_config()
+    }
+
+    pub fn get_persist_message_history(&self) -> bool {
+        self.config
+            .read()
+            .persist_message_history
+            .unwrap_or(DEFAULT_PERSIST_MESSAGE_HISTORY)
+    }
+
+    pub fn set_persist_message_history(&self, enabled: bool) -> Result<(), String> {
+        let mut config = self.config.write();
+        config.persist_message_history = Some(enabled);
+        drop(config);
+        self.save_config()
+    }
+
+    pub fn checkpoint_message_db(&self) -> Result<(), String> {
+        if !self.message_db_path.exists() {
+            return Ok(());
+        }
+        let conn = self.open_message_db()?;
+        conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn get_message_history_stats(&self) -> Result<MessageHistoryStats, String> {
+        read_message_history_stats(&self.message_db_path)
     }
 
     pub fn set_data_path(&self, path: String) -> Result<(), String> {
@@ -600,6 +632,17 @@ impl Storage {
         self.clear_messages_by_server(server_id)
     }
 
+    pub fn search_message_history(
+        &self,
+        request: SearchMessageHistoryRequest,
+    ) -> Result<SearchMessageHistoryResponse, String> {
+        search::search_message_history(&self.message_db_path, request)
+    }
+
+    pub fn get_history_topics(&self, server_id: i64) -> Result<Vec<String>, String> {
+        search::get_history_topics(&self.message_db_path, server_id)
+    }
+
     // ===== 模板操作 =====
     pub fn get_templates(&self, server_id: i64) -> Vec<CommandTemplate> {
         let data = self.data.read();
@@ -941,6 +984,34 @@ fn message_db_path(data_file_path: &Path) -> PathBuf {
     storage_dir_from_data_file_path(data_file_path).join("messages.sqlite")
 }
 
+pub fn read_message_history_stats(db_path: &Path) -> Result<MessageHistoryStats, String> {
+    if !db_path.exists() {
+        return Ok(MessageHistoryStats::default());
+    }
+
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|e| e.to_string())?;
+    let count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM message_history", [], |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+
+    let mut db_size_bytes = fs::metadata(db_path).map(|m| m.len()).unwrap_or(0);
+    for suffix in ["-wal", "-shm"] {
+        let mut os = db_path.as_os_str().to_os_string();
+        os.push(suffix);
+        let sidecar = PathBuf::from(os);
+        if sidecar.exists() {
+            db_size_bytes = db_size_bytes
+                .saturating_add(fs::metadata(&sidecar).map(|m| m.len()).unwrap_or(0));
+        }
+    }
+
+    Ok(MessageHistoryStats {
+        message_count: count.max(0) as usize,
+        db_size_bytes,
+    })
+}
+
 pub fn data_file_path_from_storage_path(path: PathBuf) -> PathBuf {
     if path.extension().and_then(|ext| ext.to_str()) == Some("yaml") {
         path
@@ -994,6 +1065,8 @@ fn initialize_message_db(message_db_path: &Path) -> Result<(), String> {
           ON message_history(server_id, created_at DESC, id DESC);
         CREATE INDEX IF NOT EXISTS idx_message_history_server_topic_created_at
           ON message_history(server_id, topic, created_at DESC, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_message_history_server_dir_created_at
+          ON message_history(server_id, direction, created_at DESC, id DESC);
         "#,
     )
     .map_err(|e| e.to_string())?;
@@ -1002,6 +1075,10 @@ fn initialize_message_db(message_db_path: &Path) -> Result<(), String> {
 }
 
 fn migrate_message_db_schema(conn: &mut Connection) -> Result<(), String> {
+    let current_version: i64 = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(|e| e.to_string())?;
+
     let existing_columns = {
         let mut stmt = conn
             .prepare("PRAGMA table_info(message_history)")
@@ -1043,10 +1120,41 @@ fn migrate_message_db_schema(conn: &mut Connection) -> Result<(), String> {
         CREATE UNIQUE INDEX IF NOT EXISTS idx_message_history_operation_id
           ON message_history(operation_id)
           WHERE operation_id IS NOT NULL;
-        PRAGMA user_version = 2;
+        CREATE VIRTUAL TABLE IF NOT EXISTS message_history_fts USING fts5(
+          topic,
+          payload,
+          content='message_history',
+          content_rowid='id',
+          tokenize='trigram'
+        );
+        CREATE TRIGGER IF NOT EXISTS trg_message_history_ai AFTER INSERT ON message_history BEGIN
+          INSERT INTO message_history_fts(rowid, topic, payload)
+          VALUES (new.id, new.topic, new.payload);
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_message_history_ad AFTER DELETE ON message_history BEGIN
+          INSERT INTO message_history_fts(message_history_fts, rowid, topic, payload)
+          VALUES ('delete', old.id, old.topic, old.payload);
+        END;
+        CREATE TRIGGER IF NOT EXISTS trg_message_history_au AFTER UPDATE OF topic, payload ON message_history BEGIN
+          INSERT INTO message_history_fts(message_history_fts, rowid, topic, payload)
+          VALUES ('delete', old.id, old.topic, old.payload);
+          INSERT INTO message_history_fts(rowid, topic, payload)
+          VALUES (new.id, new.topic, new.payload);
+        END;
         "#,
     )
     .map_err(|e| e.to_string())?;
+
+    if current_version < 3 {
+        tx.execute(
+            "INSERT INTO message_history_fts(message_history_fts) VALUES('rebuild')",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+
+    tx.execute_batch("PRAGMA user_version = 3;")
+        .map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
 
     let version: i64 = conn
@@ -1973,6 +2081,133 @@ mod tests {
         assert_eq!(status_for_qos(0), Some("sent"));
         assert_eq!(status_for_qos(1), None);
         assert_eq!(status_for_qos(2), None);
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn persist_message_history_defaults_to_true_and_saves_to_config() {
+        let dir = test_dir("persist-toggle");
+        let db_path = dir.join("messages.sqlite");
+        initialize_message_db(&db_path).unwrap();
+        let config_path = dir.join("config.yaml");
+        let storage = Storage {
+            data: RwLock::new(AppData::default()),
+            config: RwLock::new(AppConfig::default()),
+            config_path: config_path.clone(),
+            file_path: dir.join("data.yaml"),
+            message_db_path: db_path,
+        };
+
+        assert!(storage.get_persist_message_history());
+        storage.set_persist_message_history(false).unwrap();
+        assert!(!storage.get_persist_message_history());
+
+        let reloaded = load_yaml_or_backup::<AppConfig>(&config_path).unwrap();
+        assert_eq!(reloaded.persist_message_history, Some(false));
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn history_stats_and_wal_checkpoint_reflect_persisted_rows() {
+        let dir = test_dir("stats-and-checkpoint");
+        let db_path = dir.join("messages.sqlite");
+        initialize_message_db(&db_path).unwrap();
+        let storage = Storage {
+            data: RwLock::new(AppData::default()),
+            config: RwLock::new(AppConfig::default()),
+            config_path: dir.join("config.yaml"),
+            file_path: dir.join("data.yaml"),
+            message_db_path: db_path.clone(),
+        };
+
+        let empty_stats = storage.get_message_history_stats().unwrap();
+        assert_eq!(empty_stats.message_count, 0);
+        assert!(empty_stats.db_size_bytes > 0);
+
+        storage
+            .create_messages(vec![
+                MessageHistory {
+                    id: None,
+                    server_id: 1,
+                    direction: "receive".to_string(),
+                    topic: "wal/checkpoint".to_string(),
+                    payload: Some("hello checkpoint".to_string()),
+                    payload_format: Some("text".to_string()),
+                    qos: 0,
+                    retain: false,
+                    created_at: Some("2099-01-01T00:00:00Z".to_string()),
+                    operation_id: None,
+                    publish_status: None,
+                    packet_id: None,
+                    publish_error: None,
+                    sent_at: None,
+                    confirmed_at: None,
+                },
+            ])
+            .unwrap();
+
+        let populated_stats = storage.get_message_history_stats().unwrap();
+        assert_eq!(populated_stats.message_count, 1);
+
+        // Checkpoint WAL and verify copying only the main sqlite file retains the row & FTS index.
+        storage.checkpoint_message_db().unwrap();
+        let copied_db = dir.join("copied.sqlite");
+        fs::copy(&db_path, &copied_db).unwrap();
+        let copied_res = search::search_message_history(
+            &copied_db,
+            SearchMessageHistoryRequest {
+                server_id: 1,
+                keyword: Some("checkpoint".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(copied_res.items.len(), 1);
+
+        storage.clear_messages(1).unwrap();
+        assert_eq!(storage.get_message_history_stats().unwrap().message_count, 0);
+
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn save_received_messages_skips_sqlite_when_persistence_disabled() {
+        use crate::commands::publish::{save_received_messages, ReceivedHistoryInput};
+
+        let dir = test_dir("persist-disabled-receive");
+        let db_path = dir.join("messages.sqlite");
+        initialize_message_db(&db_path).unwrap();
+        let storage = Storage {
+            data: RwLock::new(AppData::default()),
+            config: RwLock::new(AppConfig::default()),
+            config_path: dir.join("config.yaml"),
+            file_path: dir.join("data.yaml"),
+            message_db_path: db_path,
+        };
+        storage.set_persist_message_history(false).unwrap();
+
+        let app = tauri::test::mock_app();
+        tauri::Manager::manage(&app, storage);
+        let row = serde_json::from_value::<ReceivedHistoryInput>(serde_json::json!({
+            "server_id": 1,
+            "topic": "live/only",
+            "payload": "ignored",
+            "payload_format": "text",
+            "qos": 0,
+            "retain": false,
+            "timestamp": "2026-10-09T00:00:00Z"
+        }))
+        .unwrap();
+
+        let ids = save_received_messages(tauri::Manager::state(&app), vec![row])
+            .await
+            .unwrap();
+        assert!(ids.is_empty());
+        assert!(tauri::Manager::state::<Storage>(&app)
+            .get_messages(1, 10, 0)
+            .is_empty());
 
         fs::remove_dir_all(dir).unwrap();
     }

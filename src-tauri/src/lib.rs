@@ -65,6 +65,8 @@ pub fn run() {
             save_received_message,
             save_received_messages,
             get_message_history,
+            search_message_history,
+            get_history_topics,
             clear_message_history,
             cleanup_message_history,
             // 模板命令
@@ -83,6 +85,8 @@ pub fn run() {
             update_message_limit,
             update_mqtt_packet_size_limit,
             update_message_cleanup_policy,
+            update_persist_message_history,
+            get_message_history_stats,
             get_data_path,
             migrate_data_path,
             select_data_folder,

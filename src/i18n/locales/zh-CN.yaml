@@ -150,18 +150,33 @@ settings:
     changeSuccess: 存储文件夹已更改，请重启应用
   messages:
     title: 消息
-    desc: 配置每个连接在界面中当前保留的最大消息数量，导出会包含全部本地历史
-    limit: 消息上限
+    desc: 配置实时消息列表的内存条数上限与本地 SQLite 历史消息的持久化及清理策略
+    liveTitle: 实时消息
+    liveDesc: 仅影响当前会话内存中的实时流，清屏不会删除本地历史
+    limit: 每连接显示上限
+    limitDesc: 超出后自动淘汰最旧的实时消息以控制内存占用
+    itemsUnit: 条
+    historyTitle: 本地历史记录
+    historyDesc: 将收发消息持久化到本地 SQLite，可在「历史消息」中检索与导出
+    persistHistory: 保存消息到本地历史
+    persistHistoryDesc: 关闭后收发消息仅显示在实时列表，不再写入本地数据库
+    historyPausedHint: 已暂停写入新历史，现有记录仍可检索或清理
     retentionDays: 历史保留天数
+    retentionDaysDesc: 启动应用或保存策略时自动清理早于该天数的历史
     retentionCount: 每连接保留条数
+    retentionCountDesc: 与保留天数同时生效，超出时优先清理最旧记录
     storageMaintenance: 存储维护
-    cleanupAndVacuum: 清理并压缩
+    storageMaintenanceDesc: 按保留策略清理旧记录，并整理数据库释放空间
+    storageStats: "当前占用 {size} · 共 {count} 条"
+    storageStatsEmpty: 暂无历史数据
+    cleanupAndVacuum: 立即整理
     cleanupSuccess: 已清理 {count} 条历史消息
     daysUnit: 天
   mqtt:
     title: MQTT
     desc: 配置 MQTT 收发包大小上限，保存后对新连接生效
     packetSizeLimit: 包大小上限
+    packetSizeLimitDesc: 单条收发消息允许的最大字节数，保存后对新连接生效
   log:
     title: 日志
     desc: 错误日志按天分割，最多保留 10 个日志文件
@@ -263,7 +278,12 @@ onboarding:
 
 messages:
   title: 消息列表
+  tabs:
+    live: 实时消息
+    history: 历史消息
   clear: 清空消息
+  clearLive: 清空当前实时列表（保留本地历史）
+  clearedLive: 已清空当前实时列表
   export: 导出消息
   exportEmpty: 没有可导出的消息
   exportSuccess: 已导出 {count} 条消息到 {path}
@@ -280,6 +300,28 @@ messages:
     wholeWord: 全词匹配
     useRegex: 使用正则表达式
     invalidRegex: 正则表达式无效
+  history:
+    searchPlaceholder: 搜索本地历史消息…
+    refresh: 刷新历史
+    newMessagesAvailable: 有新的历史消息已保存
+    resetFilters: 重置筛选
+    clear: 永久清空历史消息
+    clearTitle: 永久清空历史消息
+    clearConfirm: 确定要永久删除当前连接的所有本地历史消息吗？此操作不可撤销。
+    emptyHistory: 暂无本地历史消息
+    noMatchingHistory: 没有符合当前搜索条件的历史消息
+    persistencePaused: 本地历史记录持久化已在设置中关闭，新收发的消息不会写入历史
+    truncatedHint: 本次扫描已达到单页上限，可点击继续向更早消息检索
+    timeRange:
+      label: 时间范围
+      all: 全部时间
+      last1h: 近 1 小时
+      today: 今天
+      last7d: 近 7 天
+      last30d: 近 30 天
+      custom: 自定义时间
+      startPlaceholder: 开始时间
+      endPlaceholder: 结束时间
   direction:
     received: 接收
     sent: 发送
@@ -295,7 +337,6 @@ messages:
   clearTitle: 清空消息
   copied: 消息已复制
   formatJson: JSON格式化
-  autoScroll: 自动滚动到底部
   countSummary: 当前保留数 / 累计接收数
   loadMore: 加载更早消息
   loadingHistory: 正在加载历史消息

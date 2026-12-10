@@ -83,62 +83,113 @@
         </el-radio-group>
       </div>
 
-      <!-- 消息设置 -->
+      <!-- 实时消息设置 -->
       <div v-show="activeGroup === 'messages'" class="setting-section">
         <div class="setting-header">
-          <div class="setting-title">{{ $t('settings.messages.title') }}</div>
-          <div class="setting-desc">{{ $t('settings.messages.desc') }}</div>
+          <div class="setting-title">{{ $t('settings.messages.liveTitle') }}</div>
+          <div class="setting-desc">{{ $t('settings.messages.liveDesc') }}</div>
         </div>
-        <div class="setting-row message-setting-row">
-          <span class="setting-label setting-label--compact">{{ $t('settings.messages.limit') }}</span>
-          <el-input-number
-            v-model="currentMessageLimit"
-            :aria-label="$t('settings.messages.limit')"
-            :min="MESSAGE_LIMIT_MIN"
-            :max="MESSAGE_LIMIT_MAX"
-            :step="100"
-            :controls-position="'right'"
-            size="small"
-            class="limit-input"
+        <div class="setting-item">
+          <div class="setting-item__meta">
+            <span class="setting-item__label">{{ $t('settings.messages.limit') }}</span>
+            <span class="setting-item__desc">{{ $t('settings.messages.limitDesc') }}</span>
+          </div>
+          <div class="setting-item__control">
+            <el-input-number
+              v-model="currentMessageLimit"
+              :aria-label="$t('settings.messages.limit')"
+              :min="MESSAGE_LIMIT_MIN"
+              :max="MESSAGE_LIMIT_MAX"
+              :step="100"
+              :controls-position="'right'"
+              size="small"
+              class="limit-input"
+            />
+            <span class="setting-unit">{{ $t('settings.messages.itemsUnit') }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 本地历史记录设置 -->
+      <div v-show="activeGroup === 'messages'" class="setting-section">
+        <div class="setting-section-head">
+          <div class="setting-header">
+            <div class="setting-title">{{ $t('settings.messages.historyTitle') }}</div>
+            <div class="setting-desc">{{ $t('settings.messages.historyDesc') }}</div>
+          </div>
+          <el-switch
+            v-model="currentPersistMessageHistory"
+            :aria-label="$t('settings.messages.persistHistory')"
           />
         </div>
-        <div class="setting-row message-setting-row">
-          <span class="setting-label setting-label--compact">{{ $t('settings.messages.retentionDays') }}</span>
-          <el-input-number
-            v-model="currentMessageRetentionDays"
-            :aria-label="$t('settings.messages.retentionDays')"
-            :min="MESSAGE_RETENTION_DAYS_MIN"
-            :max="MESSAGE_RETENTION_DAYS_MAX"
-            :step="1"
-            :controls-position="'right'"
-            size="small"
-            class="limit-input"
-          />
-          <span class="setting-unit">{{ $t('settings.messages.daysUnit') }}</span>
+        <div
+          v-if="!currentPersistMessageHistory"
+          class="history-paused-note"
+          role="status"
+        >
+          {{ $t('settings.messages.historyPausedHint') }}
         </div>
-        <div class="setting-row message-setting-row">
-          <span class="setting-label setting-label--compact">{{ $t('settings.messages.retentionCount') }}</span>
-          <el-input-number
-            v-model="currentMessageRetentionCount"
-            :aria-label="$t('settings.messages.retentionCount')"
-            :min="MESSAGE_RETENTION_COUNT_MIN"
-            :max="MESSAGE_RETENTION_COUNT_MAX"
-            :step="1000"
-            :controls-position="'right'"
-            size="small"
-            class="limit-input"
-          />
+        <div
+          class="history-policy-group"
+          :class="{ 'is-paused': !currentPersistMessageHistory }"
+        >
+          <div class="setting-item">
+            <div class="setting-item__meta">
+              <span class="setting-item__label">{{ $t('settings.messages.retentionDays') }}</span>
+              <span class="setting-item__desc">{{ $t('settings.messages.retentionDaysDesc') }}</span>
+            </div>
+            <div class="setting-item__control">
+              <el-input-number
+                v-model="currentMessageRetentionDays"
+                :aria-label="$t('settings.messages.retentionDays')"
+                :min="MESSAGE_RETENTION_DAYS_MIN"
+                :max="MESSAGE_RETENTION_DAYS_MAX"
+                :step="1"
+                :controls-position="'right'"
+                size="small"
+                class="limit-input"
+              />
+              <span class="setting-unit">{{ $t('settings.messages.daysUnit') }}</span>
+            </div>
+          </div>
+          <div class="setting-item">
+            <div class="setting-item__meta">
+              <span class="setting-item__label">{{ $t('settings.messages.retentionCount') }}</span>
+              <span class="setting-item__desc">{{ $t('settings.messages.retentionCountDesc') }}</span>
+            </div>
+            <div class="setting-item__control">
+              <el-input-number
+                v-model="currentMessageRetentionCount"
+                :aria-label="$t('settings.messages.retentionCount')"
+                :min="MESSAGE_RETENTION_COUNT_MIN"
+                :max="MESSAGE_RETENTION_COUNT_MAX"
+                :step="1000"
+                :controls-position="'right'"
+                size="small"
+                class="limit-input"
+              />
+              <span class="setting-unit">{{ $t('settings.messages.itemsUnit') }}</span>
+            </div>
+          </div>
         </div>
-        <div class="setting-row message-setting-row">
-          <span class="setting-label setting-label--compact">{{ $t('settings.messages.storageMaintenance') }}</span>
-          <el-button
-            size="small"
-            :icon="Refresh"
-            :loading="cleaningMessages"
-            @click="handleCleanupMessages"
-          >
-            {{ $t('settings.messages.cleanupAndVacuum') }}
-          </el-button>
+        <div class="setting-item storage-maintenance-row">
+          <div class="setting-item__meta">
+            <span class="setting-item__label">{{ $t('settings.messages.storageMaintenance') }}</span>
+            <span class="setting-item__desc">{{ $t('settings.messages.storageMaintenanceDesc') }}</span>
+            <span v-if="historyStatsText" class="setting-item__desc tabular-nums history-storage-stats">
+              {{ historyStatsText }}
+            </span>
+          </div>
+          <div class="setting-item__control">
+            <el-button
+              size="small"
+              :icon="Refresh"
+              :loading="cleaningMessages"
+              @click="handleCleanupMessages"
+            >
+              {{ $t('settings.messages.cleanupAndVacuum') }}
+            </el-button>
+          </div>
         </div>
       </div>
 
@@ -148,19 +199,24 @@
           <div class="setting-title">{{ $t('settings.mqtt.title') }}</div>
           <div class="setting-desc">{{ $t('settings.mqtt.desc') }}</div>
         </div>
-        <div class="setting-row message-setting-row">
-          <span class="setting-label setting-label--compact">{{ $t('settings.mqtt.packetSizeLimit') }}</span>
-          <el-input-number
-            v-model="currentMqttPacketSizeLimitKb"
-            :aria-label="$t('settings.mqtt.packetSizeLimit')"
-            :min="MQTT_PACKET_SIZE_LIMIT_MIN"
-            :max="MQTT_PACKET_SIZE_LIMIT_MAX"
-            :step="256"
-            :controls-position="'right'"
-            size="small"
-            class="limit-input"
-          />
-          <span class="setting-unit">KB</span>
+        <div class="setting-item">
+          <div class="setting-item__meta">
+            <span class="setting-item__label">{{ $t('settings.mqtt.packetSizeLimit') }}</span>
+            <span class="setting-item__desc">{{ $t('settings.mqtt.packetSizeLimitDesc') }}</span>
+          </div>
+          <div class="setting-item__control">
+            <el-input-number
+              v-model="currentMqttPacketSizeLimitKb"
+              :aria-label="$t('settings.mqtt.packetSizeLimit')"
+              :min="MQTT_PACKET_SIZE_LIMIT_MIN"
+              :max="MQTT_PACKET_SIZE_LIMIT_MAX"
+              :step="256"
+              :controls-position="'right'"
+              size="small"
+              class="limit-input"
+            />
+            <span class="setting-unit">KB</span>
+          </div>
         </div>
       </div>
 
@@ -291,7 +347,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, shallowRef, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Sunny, Moon, Platform, FolderOpened, CopyDocument, Delete, Refresh, Setting, ChatLineSquare } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -301,7 +357,6 @@ import { getVersion } from '@tauri-apps/api/app'
 import { useAppStore, type Theme, type Locale } from '@/stores/app'
 import { getActualLocale } from '@/i18n'
 import { useMqttStore } from '@/stores/mqtt'
-import { useMessageStore } from '@/stores/message'
 import { useUpdaterStore } from '@/stores/updater'
 import { useUpdateProtection } from '@/composables/useUpdateProtection'
 import UpdateStatus from './UpdateStatus.vue'
@@ -326,7 +381,6 @@ const emit = defineEmits<{
 const appStore = useAppStore()
 const updater = useUpdaterStore()
 const mqttStore = useMqttStore()
-const messageStore = useMessageStore()
 const { t } = useI18n()
 
 const settingsGroups = [
@@ -356,6 +410,9 @@ const currentMessageRetentionDays = ref(30)
 const originalMessageRetentionDays = ref(30)
 const currentMessageRetentionCount = ref(100000)
 const originalMessageRetentionCount = ref(100000)
+const currentPersistMessageHistory = ref(true)
+const originalPersistMessageHistory = ref(true)
+const historyStats = shallowRef<{ message_count: number; db_size_bytes: number } | null>(null)
 const currentDataPath = ref('')
 const newDataPath = ref('')
 const logPath = ref('')
@@ -366,6 +423,23 @@ const currentAutoDownload = ref(updater.autoDownload)
 const originalAutoDownload = ref(updater.autoDownload)
 const cleaningMessages = ref(false)
 
+function formatStorageBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+}
+
+const historyStatsText = computed(() => {
+  const stats = historyStats.value
+  if (!stats) return ''
+  if (stats.message_count === 0) return t('settings.messages.storageStatsEmpty')
+  return t('settings.messages.storageStats', {
+    size: formatStorageBytes(stats.db_size_bytes),
+    count: stats.message_count.toLocaleString(appStore.getDateLocale()),
+  })
+})
+
 // 是否有更改（主题与语言切换立即生效，不依赖底部保存按钮）
 const hasChanges = computed(() => {
   return currentAccent.value !== appStore.accentColor ||
@@ -373,6 +447,7 @@ const hasChanges = computed(() => {
          currentMqttPacketSizeLimitKb.value !== originalMqttPacketSizeLimitKb.value ||
          currentMessageRetentionDays.value !== originalMessageRetentionDays.value ||
          currentMessageRetentionCount.value !== originalMessageRetentionCount.value ||
+         currentPersistMessageHistory.value !== originalPersistMessageHistory.value ||
          currentAutoCheck.value !== originalAutoCheck.value ||
          currentAutoDownload.value !== originalAutoDownload.value ||
          newDataPath.value !== ''
@@ -380,8 +455,32 @@ const hasChanges = computed(() => {
 useUpdateProtection('settings', () => props.visible && hasChanges.value ? JSON.stringify([
   currentAccent.value, currentMessageLimit.value,
   currentMqttPacketSizeLimitKb.value, currentMessageRetentionDays.value, currentMessageRetentionCount.value,
-  currentAutoCheck.value, currentAutoDownload.value, newDataPath.value,
+  currentPersistMessageHistory.value, currentAutoCheck.value, currentAutoDownload.value, newDataPath.value,
 ]) : false)
+
+async function loadHistoryStats() {
+  try {
+    const stats = await invoke<{ message_count?: unknown; db_size_bytes?: unknown }>(
+      'get_message_history_stats'
+    )
+    if (
+      stats &&
+      typeof stats.message_count === 'number' &&
+      Number.isFinite(stats.message_count) &&
+      typeof stats.db_size_bytes === 'number' &&
+      Number.isFinite(stats.db_size_bytes)
+    ) {
+      historyStats.value = {
+        message_count: stats.message_count,
+        db_size_bytes: stats.db_size_bytes,
+      }
+    } else {
+      historyStats.value = null
+    }
+  } catch {
+    historyStats.value = null
+  }
+}
 
 // 加载设置
 async function loadSettings() {
@@ -397,6 +496,8 @@ async function loadSettings() {
   originalMessageRetentionDays.value = appStore.messageRetentionDays
   currentMessageRetentionCount.value = appStore.messageRetentionCount
   originalMessageRetentionCount.value = appStore.messageRetentionCount
+  currentPersistMessageHistory.value = appStore.persistMessageHistory
+  originalPersistMessageHistory.value = appStore.persistMessageHistory
   newDataPath.value = ''
   currentAutoCheck.value = originalAutoCheck.value = updater.autoCheck
   currentAutoDownload.value = originalAutoDownload.value = updater.autoDownload
@@ -419,6 +520,7 @@ async function loadSettings() {
       mqtt_packet_size_limit_kb: number;
       message_retention_days: number;
       message_retention_count: number;
+      persist_message_history?: boolean;
     }>('get_app_settings')
     currentMessageLimit.value = settings.message_limit
     originalMessageLimit.value = settings.message_limit
@@ -428,12 +530,18 @@ async function loadSettings() {
     originalMessageRetentionDays.value = settings.message_retention_days
     currentMessageRetentionCount.value = settings.message_retention_count
     originalMessageRetentionCount.value = settings.message_retention_count
+    const persistHistory = settings.persist_message_history ?? true
+    currentPersistMessageHistory.value = persistHistory
+    originalPersistMessageHistory.value = persistHistory
     appStore.setMessageLimit(settings.message_limit)
     appStore.setMqttPacketSizeLimitKb(settings.mqtt_packet_size_limit_kb)
     appStore.setMessageCleanupPolicy(settings.message_retention_days, settings.message_retention_count)
+    appStore.setPersistMessageHistory(persistHistory)
   } catch (e) {
     console.error('获取应用设置失败:', e)
   }
+
+  await loadHistoryStats()
   
   try {
     logPath.value = await invoke<string>('get_log_dir')
@@ -537,6 +645,8 @@ async function handleCleanupMessages() {
       deleted_by_count: number;
       vacuumed: boolean;
     }>('cleanup_message_history', { vacuum: true })
+    mqttStore.bumpAllHistoryRevisions?.()
+    await loadHistoryStats()
     ElMessage.success(
       t('settings.messages.cleanupSuccess', {
         count: result.deleted_by_age + result.deleted_by_count,
@@ -600,8 +710,20 @@ async function handleSave() {
       })
       appStore.setMessageLimit(settings.message_limit)
       mqttStore.applyMessageLimit()
-      messageStore.applyMessageLimit()
       originalMessageLimit.value = settings.message_limit
+    }
+
+    if (currentPersistMessageHistory.value !== originalPersistMessageHistory.value) {
+      const settings = await invoke<{ persist_message_history?: boolean }>(
+        'update_persist_message_history',
+        {
+          persistMessageHistory: currentPersistMessageHistory.value,
+        }
+      )
+      const persisted = settings.persist_message_history ?? currentPersistMessageHistory.value
+      appStore.setPersistMessageHistory(persisted)
+      currentPersistMessageHistory.value = persisted
+      originalPersistMessageHistory.value = persisted
     }
 
     if (currentMqttPacketSizeLimitKb.value !== originalMqttPacketSizeLimitKb.value) {
@@ -633,6 +755,7 @@ async function handleSave() {
       originalMessageRetentionDays.value = settings.message_retention_days
       originalMessageRetentionCount.value = settings.message_retention_count
       await invoke('cleanup_message_history', { vacuum: false })
+      mqttStore.bumpAllHistoryRevisions?.()
     }
     
     updater.setPreferences({ autoCheck: currentAutoCheck.value, autoDownload: currentAutoDownload.value })
@@ -653,6 +776,7 @@ async function handleSave() {
 // 关闭对话框
 function handleClose() {
   if (currentAccent.value !== appStore.accentColor) setAccent(appStore.accentColor)
+  currentPersistMessageHistory.value = originalPersistMessageHistory.value
   currentAutoCheck.value = originalAutoCheck.value
   currentAutoDownload.value = originalAutoDownload.value
   newDataPath.value = ''
@@ -765,20 +889,70 @@ async function handleCheckUpdate() {
   justify-content: space-between;
 }
 
-.setting-label {
-  min-width: 110px;
-  font-size: 12px;
+.setting-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.setting-item__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.setting-item__label {
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--app-text-color);
+  line-height: 1.4;
+}
+
+.setting-item__desc {
+  font-size: var(--font-size-sm);
+  color: var(--app-text-muted);
+  line-height: 1.45;
+}
+
+.setting-item__control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.history-paused-note {
+  padding: 6px 10px;
+  border-radius: var(--app-control-radius);
+  border: 1px solid var(--status-connecting-border);
+  background-color: var(--status-connecting-bg);
+  color: var(--status-connecting);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+}
+
+.history-policy-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: opacity 150ms ease;
+
+  &.is-paused {
+    opacity: 0.6;
+  }
+}
+
+.storage-maintenance-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border-subtle);
+}
+
+.history-storage-stats {
+  font-family: var(--app-font-mono);
   color: var(--app-text-secondary);
-}
-
-.setting-label--compact {
-  min-width: auto;
-}
-
-.message-setting-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 30px;
-  gap: 6px;
 }
 
 .limit-input {
@@ -786,8 +960,10 @@ async function handleCheckUpdate() {
 }
 
 .setting-unit {
-  font-size: 12px;
+  min-width: 32px;
+  font-size: var(--font-size-sm);
   color: var(--app-text-secondary);
+  text-align: left;
 }
 
 .setting-section-head {
@@ -902,5 +1078,10 @@ async function handleCheckUpdate() {
   }
 
   .settings-content { padding: 0 14px; }
+
+  .setting-item {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
 }
 </style>

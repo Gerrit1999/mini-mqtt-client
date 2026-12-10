@@ -129,7 +129,6 @@ onMounted(async () => {
   await appStore.initTheme();
   await appStore.initLocale();
   await appStore.initAppSettings();
-  appStore.initAutoScroll();
   appStore.initContentLayout();
   try {
     await mqttStore.initListeners();

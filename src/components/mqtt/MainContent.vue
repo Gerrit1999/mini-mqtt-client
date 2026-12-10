@@ -33,8 +33,8 @@
     </div>
 
     <div class="workspace-panes">
-      <!-- 实时消息时间线 -->
-      <MessageList
+      <!-- 实时与历史消息面板 -->
+      <MessagePanel
         class="message-list"
         @add-server="emit('addServer')"
         @add-subscription="emit('addSubscription')"
@@ -75,7 +75,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type CSSProperties } from "vue";
-import MessageList from "./MessageList.vue";
+import MessagePanel from "./MessagePanel.vue";
 import PublishPanel from "./PublishPanel.vue";
 import type { PayloadFormat } from "@/types/mqtt";
 

@@ -182,6 +182,23 @@ class ErrorHandler {
 // 导出单例实例
 export const errorHandler = new ErrorHandler()
 
+const BENIGN_RESIZE_OBSERVER_PATTERNS = [
+  'ResizeObserver loop completed with undelivered notifications',
+  'ResizeObserver loop limit exceeded'
+]
+
+export function isBenignResizeObserverError(value: unknown): boolean {
+  const message =
+    typeof value === 'string'
+      ? value
+      : value && typeof value === 'object' && 'message' in value
+        ? String((value as { message?: unknown }).message ?? '')
+        : ''
+  return BENIGN_RESIZE_OBSERVER_PATTERNS.some((pattern) =>
+    message.includes(pattern)
+  )
+}
+
 /**
  * 设置全局错误捕获
  * 在 main.ts 中调用
@@ -189,6 +206,10 @@ export const errorHandler = new ErrorHandler()
 export function setupGlobalErrorHandler(): void {
   // 捕获未处理的 JavaScript 错误
   window.addEventListener('error', (event) => {
+    const candidate = event.message || event.error
+    if (isBenignResizeObserverError(candidate)) {
+      return
+    }
     errorHandler.handle(event.error || event.message, ErrorType.UNKNOWN)
   })
 

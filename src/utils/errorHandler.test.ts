@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { invoke } from '@tauri-apps/api/core'
-import { errorHandler, ErrorType } from './errorHandler'
+import { errorHandler, ErrorType, isBenignResizeObserverError, setupGlobalErrorHandler } from './errorHandler'
+import { ElNotification } from 'element-plus'
 import { handleMqttError } from './mqttErrorHandler'
 import { ScriptEngine } from './scriptEngine'
 import type { ErrorLogEntry } from './errorLogBuffer'
@@ -78,5 +79,22 @@ describe('error handler persistence contract', () => {
     await errorHandler.flush()
     expect(entriesOf(vi.mocked(invoke).mock.calls[0][1]).map(entry => entry.message)).toEqual(['accepted'])
     expect(errorHandler.getErrorCount()).toBe(2)
+  })
+
+  it('ignores benign ResizeObserver loop error events in global handler while capturing real errors', () => {
+    vi.mocked(ElNotification).mockClear()
+    expect(isBenignResizeObserverError('ResizeObserver loop completed with undelivered notifications.')).toBe(true)
+    expect(isBenignResizeObserverError(new Error('ResizeObserver loop limit exceeded'))).toBe(true)
+    expect(isBenignResizeObserverError('Real failure')).toBe(false)
+
+    setupGlobalErrorHandler()
+    window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' }))
+    window.dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop limit exceeded' }))
+    expect(errorHandler.getErrorCount()).toBe(0)
+    expect(ElNotification).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new ErrorEvent('error', { message: 'Unexpected runtime error' }))
+    expect(errorHandler.getErrorCount()).toBe(1)
+    expect(ElNotification).toHaveBeenCalledTimes(1)
   })
 })

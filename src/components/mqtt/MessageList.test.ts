@@ -3,11 +3,11 @@ import { reactive } from "vue";
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import MessageList from "./MessageList.vue";
+import MessageDetailDialog from "./MessageDetailDialog.vue";
 import ElementPlus from "element-plus";
 import { createI18n } from "vue-i18n";
-import type { MessageHistory, MqttMessage } from "@/types/mqtt";
+import type { MqttMessage } from "@/types/mqtt";
 
-// Mock Tauri APIs
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
 }));
@@ -26,19 +26,17 @@ vi.mock("@tauri-apps/plugin-fs", () => ({
   writeTextFile: fileMocks.writeTextFile,
 }));
 
-// Mock stores
 const mockMessages = vi.fn(() => [] as MqttMessage[]);
-const mockHistoryMessages = vi.fn<() => MessageHistory[]>(() => []);
-const mockFetchMessageHistory = vi.fn(() => Promise.resolve());
-const mockFetchAllMessageHistory = vi.fn(() => Promise.resolve([] as MessageHistory[]));
-const mockLoadMoreMessageHistory = vi.fn(() => Promise.resolve());
+const mockClearMessages = vi.fn();
 const mockClearHistory = vi.fn(() => Promise.resolve());
-const mockGetHasMoreHistory = vi.fn(() => false);
+const mockFetchMessageHistory = vi.fn(() => Promise.resolve());
 const mockSetCopyToPublish = vi.fn();
 const mockServer = reactive({ activeServerId: 1 });
-const mockApp = reactive({ autoScroll: true, messageLimit: 1000,
-  setAutoScroll: vi.fn(), setCopyToPublish: mockSetCopyToPublish,
-  getDateLocale: () => "zh-CN" });
+const mockApp = reactive({
+  messageLimit: 1000,
+  setCopyToPublish: mockSetCopyToPublish,
+  getDateLocale: () => "zh-CN",
+});
 
 vi.mock("@/stores/server", () => ({
   useServerStore: () => mockServer,
@@ -48,20 +46,14 @@ vi.mock("@/stores/mqtt", () => ({
   useMqttStore: () => ({
     getServerMessages: mockMessages,
     getReceivedCount: vi.fn(() => 0),
-    clearMessages: vi.fn(),
+    clearMessages: mockClearMessages,
   }),
 }));
 
 vi.mock("@/stores/message", () => ({
   useMessageStore: () => ({
-    loading: false,
-    loadingMore: false,
     fetchMessageHistory: mockFetchMessageHistory,
-    fetchAllMessageHistory: mockFetchAllMessageHistory,
-    loadMoreMessageHistory: mockLoadMoreMessageHistory,
     clearHistory: mockClearHistory,
-    getMessages: mockHistoryMessages,
-    getHasMoreHistory: mockGetHasMoreHistory,
   }),
 }));
 
@@ -75,7 +67,6 @@ vi.mock("@/stores/subscription", () => ({
   }),
 }));
 
-// Create test i18n
 function createTestI18n() {
   return createI18n({
     legacy: false,
@@ -87,6 +78,8 @@ function createTestI18n() {
           title: "消息列表",
           noMessages: "暂无消息",
           clear: "清空",
+          clearLive: "清空当前实时列表（保留本地历史）",
+          clearedLive: "已清空当前实时列表",
           export: "导出",
           exportEmpty: "没有可导出的消息",
           exportSuccess: "已导出 {count} 条消息到 {path}",
@@ -95,18 +88,15 @@ function createTestI18n() {
           copied: "消息已复制",
           viewPayload: "查看消息内容",
           formatJson: "JSON格式化",
-          autoScroll: "自动滚动到底部",
           countSummary: "当前保留数 / 累计接收数",
-          clearConfirm: "确定要清空所有消息吗？",
-          clearTitle: "清空消息",
           search: {
+            placeholder: "搜索消息…",
+            options: "搜索选项",
             matchCase: "区分大小写",
             wholeWord: "全词匹配",
             useRegex: "使用正则表达式",
             invalidRegex: "正则表达式无效",
           },
-          loadMore: "加载更早消息",
-          loadingHistory: "正在加载历史消息",
           direction: {
             received: "接收",
             sent: "发送",
@@ -118,7 +108,10 @@ function createTestI18n() {
             confirmed: "已确认",
             failed: "失败",
             untracked: "未跟踪",
+            error: "失败原因",
           },
+          payloadSize: "Payload 大小",
+          time: "时间",
         },
         template: {
           allCategories: "全部",
@@ -138,6 +131,9 @@ function createTestI18n() {
           edit: "编辑",
           delete: "删除",
           close: "关闭",
+          copy: "复制",
+          yes: "是",
+          no: "否",
         },
         success: {
           deleted: "已删除",
@@ -215,7 +211,7 @@ function createTestMessages(): MqttMessage[] {
   ];
 }
 
-describe("MessageList Topic 筛选", () => {
+describe("MessageList 实时消息列表", () => {
   const wrappers: Array<{ unmount(): void }> = [];
   afterEach(() => {
     wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
@@ -224,27 +220,37 @@ describe("MessageList Topic 筛选", () => {
   });
   beforeEach(() => {
     mockServer.activeServerId = 1;
-    mockApp.autoScroll = true;
-    // jsdom has no layout. Supply fixed geometry to exercise the real virtualizer;
-    // variable-height layout and anchoring are verified separately in Chromium.
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement
+    ) {
       return this.classList.contains("message-scroll-wrapper") ? 500 : 88;
     });
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(1000);
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      return { height: this.classList.contains("message-scroll-wrapper") ? 500 : 88,
-        width: 1000, x: 0, y: 0, top: 0, left: 0, right: 1000, bottom: 88,
-        toJSON: () => ({}) };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return {
+        height: this.classList.contains("message-scroll-wrapper") ? 500 : 88,
+        width: 1000,
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 1000,
+        bottom: 88,
+        toJSON: () => ({}),
+      };
     });
-    HTMLElement.prototype.scrollTo = function (options?: ScrollToOptions | number, y?: number) {
-      this.scrollTop = typeof options === "object" ? options.top ?? 0 : y ?? 0;
+    HTMLElement.prototype.scrollTo = function (
+      options?: ScrollToOptions | number,
+      y?: number
+    ) {
+      this.scrollTop = typeof options === "object" ? (options.top ?? 0) : (y ?? 0);
       this.dispatchEvent(new Event("scroll"));
     };
     setActivePinia(createPinia());
     vi.clearAllMocks();
     mockMessages.mockReturnValue([]);
-    mockHistoryMessages.mockReturnValue([]);
-    mockFetchAllMessageHistory.mockResolvedValue([]);
     mockSave.mockResolvedValue(null);
     mockWriteTextFile.mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {
@@ -265,139 +271,220 @@ describe("MessageList Topic 筛选", () => {
     return wrapper;
   }
 
-  describe("topics computed", () => {
-    // These check eligibility/cancellation only. Real bottom geometry and the
-    // retained-history rollover regression are asserted by the Chromium runner.
-    for (const empty of [true, false]) {
-    for (const supersede of ["wheel", "touchmove", "pointerdown", "keydown", "disable", "filter", "server", "unmount"]) {
-      it(`cancels pending ${empty ? "first-live" : "rolling-tail"} follow on ${supersede}`, async () => {
-        const live = reactive<{ rows: MqttMessage[] }>({ rows: empty ? [] : Array.from({ length: 12 }, (_, i) => ({
-          ...createTestMessages()[0], id: i + 13, seq: i + 13,
-        })) });
-        mockMessages.mockImplementation(() => live.rows);
-        mockHistoryMessages.mockReturnValue(empty ? [] : Array.from({ length: 12 }, (_, i) => ({
-          id: i + 1, server_id: 1, direction: "receive", topic: "history", payload: "old",
-          qos: 0, retain: false, created_at: "2024-01-01T00:00:00Z",
-        })));
-        const wrapper = createWrapper();
-        await flushPromises();
-        const vm = wrapper.vm as any;
-        vi.spyOn(vm.virtualizer, "isAtEnd").mockReturnValue(true);
-        const scroll = vi.spyOn(vm.virtualizer, "scrollToEnd");
-        const next = { ...createTestMessages()[0], id: 25, seq: 25 };
-        live.rows = empty ? [next] : live.rows.slice(1).concat(next);
-        // Library append detection may attempt its own pre-render call with
-        // { behavior: "auto" }. This guard concerns our deferred correction.
-        expect(scroll.mock.calls.filter((args) => args.length === 0)).toHaveLength(0);
-        if (["wheel", "touchmove", "pointerdown", "keydown"].includes(supersede)) {
-          wrapper.find(".message-scroll-wrapper").element.dispatchEvent(
-            supersede === "keydown" ? new KeyboardEvent("keydown", { key: "PageUp" }) : new Event(supersede));
-        } else if (supersede === "disable") mockApp.autoScroll = false;
-        else if (supersede === "filter") vm.searchKeyword = "history";
-        else if (supersede === "server") {
-          mockFetchMessageHistory.mockImplementationOnce(() => new Promise<void>(() => {}));
-          mockServer.activeServerId = 2;
-        } else wrapper.unmount();
-        await flushPromises();
-        expect(scroll.mock.calls.filter((args) => args.length === 0)).toHaveLength(0);
-      });
-    }
-    }
-    for (const supersede of ["wheel", "disable", "filter", "server", "unmount"]) {
+  describe("live stream behavior and virtualizer", () => {
+    for (const supersede of ["wheel", "filter", "server", "unmount"]) {
       it(`cancels pending measurement reflow on ${supersede}`, async () => {
-        mockMessages.mockReturnValue(createTestMessages());
+        mockMessages.mockReturnValue(
+          Array.from({ length: 20 }, (_, seq) => ({
+            ...createTestMessages()[0],
+            id: seq + 1,
+            seq,
+          }))
+        );
         const wrapper = createWrapper();
         await flushPromises();
         const vm = wrapper.vm as any;
-        const end = vi.spyOn(vm.virtualizer, "scrollToEnd");
+        const viewport = wrapper.find(".message-scroll-wrapper").element as HTMLElement;
+        viewport.scrollTop = 200;
+        vm.virtualizer.scrollToOffset(200);
+        await flushPromises();
         const index = vi.spyOn(vm.virtualizer, "scrollToIndex");
         const reflow = vm.invalidateMeasurements();
-        if (supersede === "wheel") wrapper.find(".message-scroll-wrapper").element.dispatchEvent(new Event("wheel"));
-        else if (supersede === "disable") mockApp.autoScroll = false;
+        if (supersede === "wheel")
+          viewport.dispatchEvent(new Event("wheel"));
         else if (supersede === "filter") vm.searchKeyword = "sensor";
-        else if (supersede === "server") {
-          mockFetchMessageHistory.mockImplementationOnce(() => new Promise<void>(() => {}));
-          mockServer.activeServerId = 2;
-        } else wrapper.unmount();
+        else if (supersede === "server") mockServer.activeServerId = 2;
+        else wrapper.unmount();
         await reflow;
-        expect(end).not.toHaveBeenCalled();
         expect(index).not.toHaveBeenCalled();
       });
     }
-    it("does not override manual reading when the same server's initial request completes", async () => {
-      let finish!: () => void;
-      mockFetchMessageHistory.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-      mockMessages.mockReturnValue(createTestMessages());
-      const wrapper = createWrapper();
-      await flushPromises();
-      const viewport = wrapper.find(".message-scroll-wrapper");
-      await viewport.trigger("wheel", { deltaY: -300 });
-      (viewport.element as HTMLElement).scrollTop = 100;
-      await viewport.trigger("scroll");
-      const scroll = vi.spyOn((wrapper.vm as any).virtualizer, "scrollToEnd");
-      finish();
-      await flushPromises();
-      expect(scroll).not.toHaveBeenCalled();
-    });
 
-    it("still aligns untouched delayed initial history with auto-scroll enabled", async () => {
-      let finish!: () => void;
-      mockFetchMessageHistory.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-      mockMessages.mockReturnValue(createTestMessages());
-      const wrapper = createWrapper();
-      await flushPromises();
-      const scroll = vi.spyOn((wrapper.vm as any).virtualizer, "scrollToEnd");
-      finish();
-      await flushPromises();
-      expect(scroll).toHaveBeenCalledOnce();
-    });
+    it("大量消息短时间涌入触发宽度变化时，保持滚动条停留在顶部", async () => {
+      const observers: Array<{
+        cb: (entries: ResizeObserverEntry[], observer: ResizeObserver) => void;
+        targets: Set<Element>;
+        instance: ResizeObserver;
+      }> = [];
+      vi.stubGlobal(
+        "ResizeObserver",
+        class {
+          private record: (typeof observers)[number];
+          constructor(cb: (entries: ResizeObserverEntry[], observer: ResizeObserver) => void) {
+            this.record = {
+              cb,
+              targets: new Set(),
+              instance: this as unknown as ResizeObserver,
+            };
+            observers.push(this.record);
+          }
+          observe(target: Element) {
+            this.record.targets.add(target);
+          }
+          unobserve(target: Element) {
+            this.record.targets.delete(target);
+          }
+          disconnect() {
+            this.record.targets.clear();
+          }
+        }
+      );
 
-    it("still fetches the new server when its filter changes in the same update", async () => {
-      const wrapper = createWrapper();
-      await flushPromises();
-      mockFetchMessageHistory.mockClear();
-      mockServer.activeServerId = 2;
-      (wrapper.vm as any).searchKeyword = "sensor";
-      await flushPromises();
-      expect(mockFetchMessageHistory).toHaveBeenCalledWith(2, 200);
-    });
-    it("does not scroll another server when its delayed initial history completes", async () => {
-      let finish!: () => void;
-      mockFetchMessageHistory.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-      mockMessages.mockReturnValue(createTestMessages());
-      const wrapper = createWrapper();
-      await flushPromises();
-      mockServer.activeServerId = 2;
-      await flushPromises();
-      const scroll = vi.spyOn((wrapper.vm as any).virtualizer, "scrollToEnd");
-      finish();
-      await flushPromises();
-      expect(scroll).not.toHaveBeenCalled();
-    });
+      let width = 1000;
+      const live = reactive<MqttMessage[]>(
+        Array.from({ length: 5 }, (_, seq) => ({
+          ...createTestMessages()[0],
+          id: seq + 1,
+          seq,
+          topic: `burst/${seq}`,
+        }))
+      );
+      mockMessages.mockImplementation(() => live);
 
-    it("does not overwrite a newer query's first-result position with delayed initial alignment", async () => {
-      let finish!: () => void;
-      mockFetchMessageHistory.mockImplementationOnce(() => new Promise<void>((resolve) => { finish = resolve; }));
-      const history = reactive<MessageHistory[]>([]);
-      mockHistoryMessages.mockReturnValue(history);
       const wrapper = createWrapper();
       await flushPromises();
       const vm = wrapper.vm as any;
-      vm.searchKeyword = "sensor";
+      const viewport = wrapper.find(".message-scroll-wrapper").element as HTMLElement;
+      Object.defineProperty(viewport, "clientWidth", {
+        configurable: true,
+        get: () => width,
+      });
+
+      const scrollToIndexSpy = vi.spyOn(vm.virtualizer, "scrollToIndex");
+      viewport.scrollTop = 0;
+
+      // 模拟短时间大量消息涌入，出现纵向滚动条导致 clientWidth 变窄并继续追加新消息
+      for (let seq = 5; seq < 30; seq++) {
+        live.push({
+          ...createTestMessages()[0],
+          id: seq + 1,
+          seq,
+          topic: `burst/${seq}`,
+        });
+      }
+      width = 992;
+      const entry = {
+        target: viewport,
+        contentRect: viewport.getBoundingClientRect(),
+      } as unknown as ResizeObserverEntry;
+      for (const observer of observers) {
+        if (observer.targets.has(viewport)) {
+          observer.cb([entry], observer.instance);
+        }
+      }
+      live.push({
+        ...createTestMessages()[0],
+        id: 100,
+        seq: 100,
+        topic: "burst/newest",
+      });
+
       await flushPromises();
-      const scroll = vi.spyOn(vm.virtualizer, "scrollToEnd");
-      history.push({ id: 1, server_id: 1, direction: "receive", topic: "sensor", payload: "old",
-        qos: 0, retain: false, created_at: "2024-01-01T00:00:00Z" });
-      finish();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       await flushPromises();
-      expect(scroll).not.toHaveBeenCalled();
+
+      expect(scrollToIndexSpy).not.toHaveBeenCalled();
+      expect(viewport.scrollTop).toBe(0);
+      expect(wrapper.find('.message-row[data-index="0"]').text()).toContain("burst/newest");
+    });
+
+    it("顶部存在亚像素 scrollTop 时不应因行高重测向下漂移", async () => {
+      mockMessages.mockReturnValue(createTestMessages());
+      const wrapper = createWrapper();
+      await flushPromises();
+      const vm = wrapper.vm as any;
+      const viewport = wrapper.find(".message-scroll-wrapper").element as HTMLElement;
+      const predicate = vm.virtualizer.shouldAdjustScrollPositionOnItemSizeChange;
+      expect(typeof predicate).toBe("function");
+
+      viewport.scrollTop = 0;
+      expect(
+        predicate({ index: 0, key: "1", start: 0, size: 88, end: 88, lane: 0 }, 40, vm.virtualizer)
+      ).toBe(false);
+
+      viewport.scrollTop = 0.5;
+      expect(
+        predicate({ index: 0, key: "1", start: 0, size: 88, end: 88, lane: 0 }, 40, vm.virtualizer)
+      ).toBe(false);
+
+      viewport.scrollTop = 120;
+      expect(
+        predicate({ index: 0, key: "1", start: 0, size: 88, end: 88, lane: 0 }, 40, vm.virtualizer)
+      ).toBe(true);
+    });
+
+    it("最新到达的消息显示在顶部，且不渲染自动滚动到底部按钮", async () => {
+      const live = reactive<MqttMessage[]>([
+        {
+          ...createTestMessages()[0],
+          id: 1,
+          seq: 1,
+          topic: "live/older",
+        },
+      ]);
+      mockMessages.mockImplementation(() => live);
+      const wrapper = createWrapper();
+      await flushPromises();
+
+      expect(wrapper.find('button[aria-label="自动滚动到底部"]').exists()).toBe(false);
+      expect(
+        (wrapper.vm as any).filteredMessages.map((m: MqttMessage) => m.topic)
+      ).toEqual(["live/older"]);
+
+      live.push({
+        ...createTestMessages()[0],
+        id: 2,
+        seq: 2,
+        topic: "live/newest",
+      });
+      await flushPromises();
+
+      expect(
+        (wrapper.vm as any).filteredMessages.map((m: MqttMessage) => m.topic)
+      ).toEqual(["live/newest", "live/older"]);
+      const firstRow = wrapper.find('.message-row[data-index="0"]');
+      expect(firstRow.exists()).toBe(true);
+      expect(firstRow.text()).toContain("live/newest");
+    });
+
+    it("挂载和切换连接时不应主动加载 SQLite 历史消息", async () => {
+      const wrapper = createWrapper();
+      await flushPromises();
+      mockServer.activeServerId = 2;
+      await flushPromises();
+
+      expect(mockFetchMessageHistory).not.toHaveBeenCalled();
+      wrapper.unmount();
+    });
+
+    it("清空按钮仅清空当前实时列表，不删除持久化历史，并复位滚动位置", async () => {
+      mockMessages.mockReturnValue(
+        Array.from({ length: 20 }, (_, seq) => ({
+          ...createTestMessages()[0],
+          id: seq + 1,
+          seq,
+        }))
+      );
+      const wrapper = createWrapper();
+      await flushPromises();
+      const viewport = wrapper.find(".message-scroll-wrapper").element as HTMLElement;
+      viewport.scrollTop = 240;
+
+      await wrapper.find('button[aria-label="清空当前实时列表（保留本地历史）"]').trigger("click");
+      await flushPromises();
+
+      expect(mockClearMessages).toHaveBeenCalledWith(1);
+      expect(mockClearHistory).not.toHaveBeenCalled();
+      expect(viewport.scrollTop).toBe(0);
     });
 
     it("renders repeated anonymous messages and distinct seq/id namespaces", async () => {
       const original = createTestMessages()[0];
       mockMessages.mockReturnValue([
-        { ...original, id: undefined }, { ...original, id: undefined },
-        { ...original, id: 7 }, { ...original, id: undefined, seq: 7 },
+        { ...original, id: undefined },
+        { ...original, id: undefined },
+        { ...original, id: 7 },
+        { ...original, id: undefined, seq: 7 },
       ]);
       const wrapper = createWrapper();
       await flushPromises();
@@ -405,10 +492,15 @@ describe("MessageList Topic 筛选", () => {
       const keys = wrapper.findAll(".message-row").map((row) => row.attributes("data-message-key"));
       expect(new Set(keys).size).toBe(4);
     });
+
     it("mounts only the viewport and overscan from several thousand production rows", async () => {
-      mockMessages.mockReturnValue(Array.from({ length: 3000 }, (_, seq) => ({
-        ...createTestMessages()[0], id: seq + 1, seq,
-      })));
+      mockMessages.mockReturnValue(
+        Array.from({ length: 3000 }, (_, seq) => ({
+          ...createTestMessages()[0],
+          id: seq + 1,
+          seq,
+        }))
+      );
       const wrapper = createWrapper();
       await flushPromises();
       const rows = wrapper.findAll(".message-row");
@@ -417,158 +509,30 @@ describe("MessageList Topic 筛选", () => {
       expect((wrapper.vm as any).messages).toHaveLength(3000);
       wrapper.unmount();
     });
-    it("keeps the historical prefix and live seq order when timestamps move backward", async () => {
-      mockHistoryMessages.mockReturnValue([{
-        id: 10, server_id: 1, direction: "receive", topic: "history", payload: "old",
-        payload_format: "text", qos: 0, retain: false, created_at: "2024-01-01T00:00:00Z",
-      }]);
+
+    it("keeps live arrival order (newest first) when timestamps move backward", async () => {
       mockMessages.mockReturnValue([
-        { ...createTestMessages()[0], id: 11, topic: "live-first", seq: 0, timestamp: "2024-01-01T00:00:02Z" },
-        { ...createTestMessages()[0], id: 12, topic: "live-second", seq: 1, timestamp: "2024-01-01T00:00:01Z" },
-      ]);
-      const wrapper = createWrapper();
-      await flushPromises();
-      expect((wrapper.vm as any).filteredMessages.map((message: MqttMessage) => message.topic)).toEqual(["history", "live-first", "live-second"]);
-      wrapper.unmount();
-    });
-    it("挂载时应加载第一页历史消息", async () => {
-      const wrapper = createWrapper();
-      await flushPromises();
-
-      expect(mockFetchMessageHistory).toHaveBeenCalledWith(1, 200);
-      wrapper.unmount();
-    });
-
-    it("应从消息中提取唯一 Topic 并排序", async () => {
-      mockMessages.mockReturnValue(createTestMessages());
-      const wrapper = createWrapper();
-      await flushPromises();
-
-      const vm = wrapper.vm as any;
-      expect(vm.topics).toEqual([
-        "device/001/command",
-        "device/002/status",
-        "sensor/temp",
-      ]);
-    });
-
-    it("应合并历史消息与实时消息", async () => {
-      mockHistoryMessages.mockReturnValue([
         {
+          ...createTestMessages()[0],
           id: 11,
-          server_id: 1,
-          direction: "publish",
-          topic: "history/topic",
-          payload: "legacy",
-          payload_format: "text",
-          qos: 0,
-          retain: false,
-          created_at: "2024-01-01T00:00:00Z",
+          topic: "live-first",
+          seq: 0,
+          timestamp: "2024-01-01T00:00:02Z",
         },
-      ]);
-      mockMessages.mockReturnValue(createTestMessages());
-
-      const wrapper = createWrapper();
-      await flushPromises();
-
-      const vm = wrapper.vm as any;
-      expect(vm.topics).toEqual([
-        "device/001/command",
-        "device/002/status",
-        "history/topic",
-        "sensor/temp",
-      ]);
-    });
-
-    it("应将 Base64 历史恢复为原始字节并保留格式", async () => {
-      mockHistoryMessages.mockReturnValue([
         {
+          ...createTestMessages()[0],
           id: 12,
-          server_id: 1,
-          direction: "publish",
-          topic: "binary/topic",
-          payload: "AP+AQQo=",
-          payload_format: "base64",
-          qos: 0,
-          retain: false,
-          created_at: "2024-01-01T00:00:00Z",
-        },
-      ]);
-
-      const wrapper = createWrapper();
-      await flushPromises();
-
-      const message = (wrapper.vm as any).messages[0] as MqttMessage;
-      expect(Array.from(message.payload ?? [])).toEqual([0x00, 0xff, 0x80, 0x41, 0x0a]);
-      expect(message.payload_type).toBe("base64");
-    });
-
-    it("损坏的 Base64 历史应回退为文本而不影响列表", async () => {
-      mockHistoryMessages.mockReturnValue([
-        {
-          id: 13,
-          server_id: 1,
-          direction: "publish",
-          topic: "legacy/topic",
-          payload: "not base64!",
-          payload_format: "base64",
-          qos: 0,
-          retain: false,
-          created_at: "2024-01-01T00:00:00Z",
-        },
-      ]);
-
-      const wrapper = createWrapper();
-      await flushPromises();
-
-      const message = (wrapper.vm as any).messages[0] as MqttMessage;
-      expect(new TextDecoder().decode(message.payload)).toBe("not base64!");
-      expect(message.payload_type).toBe("text");
-    });
-
-    it("应按 operation ID 合并历史与实时发布状态", async () => {
-      mockHistoryMessages.mockReturnValue([
-        {
-          id: 11,
-          server_id: 1,
-          direction: "publish",
-          topic: "tracked/topic",
-          payload: "value",
-          payload_format: "text",
-          qos: 1,
-          retain: false,
-          created_at: "2026-09-04T00:00:00Z",
-          operation_id: "op-1",
-          publish_status: "confirmed",
-          packet_id: 41,
-        },
-      ]);
-      mockMessages.mockReturnValue([
-        {
-          server_id: 1,
-          direction: "publish",
-          topic: "tracked/topic",
-          payload: new TextEncoder().encode("value"),
-          qos: 1,
-          retain: false,
-          timestamp: "2026-09-04T00:00:00Z",
-          operation_id: "op-1",
-          publish_status: "sent",
-          packet_id: 41,
+          topic: "live-second",
           seq: 1,
+          timestamp: "2024-01-01T00:00:01Z",
         },
       ]);
-
       const wrapper = createWrapper();
       await flushPromises();
-
-      const vm = wrapper.vm as any;
-      expect(vm.messages).toHaveLength(1);
-      expect(vm.messages[0]).toMatchObject({
-        id: 11,
-        operation_id: "op-1",
-        publish_status: "confirmed",
-      });
+      expect(
+        (wrapper.vm as any).filteredMessages.map((message: MqttMessage) => message.topic)
+      ).toEqual(["live-second", "live-first"]);
+      wrapper.unmount();
     });
 
     it("应渲染失败状态和 Broker 错误原因", async () => {
@@ -594,16 +558,12 @@ describe("MessageList Topic 筛选", () => {
       expect(wrapper.text()).toContain("Broker rejected publish: NotAuthorized");
     });
 
-    it("空消息时应返回空数组", async () => {
+    it("空消息时应返回空数组并过滤掉空 topic 的消息", async () => {
       mockMessages.mockReturnValue([]);
       const wrapper = createWrapper();
       await flushPromises();
+      expect((wrapper.vm as any).topics).toEqual([]);
 
-      const vm = wrapper.vm as any;
-      expect(vm.topics).toEqual([]);
-    });
-
-    it("应过滤掉空 topic 的消息", async () => {
       mockMessages.mockReturnValue([
         {
           id: 1,
@@ -624,11 +584,9 @@ describe("MessageList Topic 筛选", () => {
           retain: false,
         },
       ]);
-      const wrapper = createWrapper();
+      const wrapper2 = createWrapper();
       await flushPromises();
-
-      const vm = wrapper.vm as any;
-      expect(vm.topics).toEqual(["valid/topic"]);
+      expect((wrapper2.vm as any).topics).toEqual(["valid/topic"]);
     });
   });
 
@@ -651,17 +609,24 @@ describe("MessageList Topic 筛选", () => {
 
     it("discards a pending search result from the previous server", async () => {
       const replies: Array<() => void> = [];
-      vi.stubGlobal("Worker", class {
-        onmessage?: (event: MessageEvent<boolean[]>) => void;
+      vi.stubGlobal(
+        "Worker",
+        class {
+          onmessage?: (event: MessageEvent<boolean[]>) => void;
 
-        postMessage() {
-          replies.push(() => this.onmessage?.(new MessageEvent("message", { data: [true] })));
+          postMessage() {
+            replies.push(() =>
+              this.onmessage?.(new MessageEvent("message", { data: [true] }))
+            );
+          }
+
+          terminate() {}
         }
-
-        terminate() {}
-      });
+      );
       const [first, second] = createTestMessages();
-      mockMessages.mockImplementation(() => mockServer.activeServerId === 1 ? [first] : [second]);
+      mockMessages.mockImplementation(() =>
+        mockServer.activeServerId === 1 ? [first] : [second]
+      );
       const wrapper = createWrapper();
       const vm = wrapper.vm as any;
       await wrapper.get(".message-search input").setValue("device");
@@ -676,26 +641,46 @@ describe("MessageList Topic 筛选", () => {
       replies[1]();
       await flushPromises();
       expect(vm.appliedQuery.keyword).toBe("device");
-      expect(vm.filteredMessages.map((message: MqttMessage) => message.id)).toEqual([second.id]);
+      expect(
+        vm.filteredMessages.map((message: MqttMessage) => message.id)
+      ).toEqual([second.id]);
     });
 
     it("retains case, whole-word, regex and invalid regex searches", async () => {
       mockMessages.mockReturnValue([
-        { ...createTestMessages()[0], topic: "alpha", payload: new TextEncoder().encode("Word words") },
-        { ...createTestMessages()[1], topic: "beta", payload: new TextEncoder().encode("wording") },
+        {
+          ...createTestMessages()[0],
+          topic: "alpha",
+          payload: new TextEncoder().encode("Word words"),
+        },
+        {
+          ...createTestMessages()[1],
+          topic: "beta",
+          payload: new TextEncoder().encode("wording"),
+        },
       ]);
       const wrapper = createWrapper();
       await flushPromises();
       const vm = wrapper.vm as any;
-      vm.searchKeyword = "Word"; vm.searchMatchCase = true; vm.searchWholeWord = true;
-      await vi.waitFor(() => expect(vm.filteredMessages.map((msg: MqttMessage) => msg.topic)).toEqual(["alpha"]));
-      vm.searchUseRegex = true; vm.searchWholeWord = false; vm.searchMatchCase = false; vm.searchKeyword = "^word.*";
+      vm.searchKeyword = "Word";
+      vm.searchMatchCase = true;
+      vm.searchWholeWord = true;
+      await vi.waitFor(() =>
+        expect(vm.filteredMessages.map((msg: MqttMessage) => msg.topic)).toEqual([
+          "alpha",
+        ])
+      );
+      vm.searchUseRegex = true;
+      vm.searchWholeWord = false;
+      vm.searchMatchCase = false;
+      vm.searchKeyword = "^word.*";
       await vi.waitFor(() => expect(vm.filteredMessages).toHaveLength(2));
       vm.searchKeyword = "[";
       await flushPromises();
       expect(vm.filteredMessages).toHaveLength(0);
       expect(wrapper.find(".is-invalid-regex").exists()).toBe(true);
     });
+
     it("单选 Topic 时应只显示该 Topic 的消息", async () => {
       mockMessages.mockReturnValue(createTestMessages());
       const wrapper = createWrapper();
@@ -719,7 +704,9 @@ describe("MessageList Topic 筛选", () => {
       await flushPromises();
 
       expect(vm.filteredMessages).toHaveLength(3);
-      expect(vm.filteredMessages.map((m: MqttMessage) => m.id)).toEqual([2, 3, 5]);
+      expect(vm.filteredMessages.map((m: MqttMessage) => m.id)).toEqual([
+        5, 3, 2,
+      ]);
     });
 
     it("未选择 Topic 时不应过滤", async () => {
@@ -787,45 +774,57 @@ describe("MessageList Topic 筛选", () => {
       vm.selectedTopics = ["sensor/temp"];
       live.push({ ...createTestMessages()[0], id: 8, topic: "sensor/new" });
       await flushPromises();
-      expect(wrapper.findAllComponents({ name: "ElOption" }).map((option) => option.props("label"))).toContain("sensor/new");
+      expect(
+        wrapper
+          .findAllComponents({ name: "ElOption" })
+          .map((option) => option.props("label"))
+      ).toContain("sensor/new");
       expect(vm.selectedTopics).toEqual(["sensor/temp"]);
       expect(vm.filteredMessages).toHaveLength(1);
     });
-    it("应渲染 Topic 筛选下拉框", async () => {
-      mockMessages.mockReturnValue(createTestMessages());
-      const wrapper = createWrapper();
-      await flushPromises();
 
-      const select = wrapper.find(".header-actions .el-select");
-      expect(select.exists()).toBe(true);
-    });
-
-    it("Topic 筛选下拉框应正确渲染选项", async () => {
+    it("应渲染 Topic 筛选下拉框并提取选项", async () => {
       mockMessages.mockReturnValue([
-        { id: 1, server_id: 1, direction: "receive", topic: "topic/A", payload: new Uint8Array(), qos: 0, retain: false },
-        { id: 2, server_id: 1, direction: "receive", topic: "topic/B", payload: new Uint8Array(), qos: 0, retain: false },
+        {
+          id: 1,
+          server_id: 1,
+          direction: "receive",
+          topic: "topic/A",
+          payload: new Uint8Array(),
+          qos: 0,
+          retain: false,
+        },
+        {
+          id: 2,
+          server_id: 1,
+          direction: "receive",
+          topic: "topic/B",
+          payload: new Uint8Array(),
+          qos: 0,
+          retain: false,
+        },
       ]);
       const wrapper = createWrapper();
       await flushPromises();
 
-      const vm = wrapper.vm as any;
-      expect(vm.topics).toEqual(["topic/A", "topic/B"]);
+      expect(wrapper.find(".header-actions .el-select").exists()).toBe(true);
+      expect((wrapper.vm as any).topics).toEqual(["topic/A", "topic/B"]);
     });
   });
 
   describe("Base64 详情与复制", () => {
     it("应保留 Base64 格式复制到发布面板", async () => {
-      mockHistoryMessages.mockReturnValue([
+      mockMessages.mockReturnValue([
         {
           id: 201,
           server_id: 1,
           direction: "publish",
           topic: "binary/topic",
-          payload: "AP+AQQo=",
-          payload_format: "base64",
+          payload: new Uint8Array([0x00, 0xff, 0x80, 0x41, 0x0a]),
+          payload_type: "base64",
           qos: 1,
           retain: false,
-          created_at: "2024-01-01T00:00:00Z",
+          timestamp: "2024-01-01T00:00:00Z",
         },
       ]);
       const wrapper = createWrapper();
@@ -835,12 +834,13 @@ describe("MessageList Topic 筛选", () => {
       vm.showDetail(vm.messages[0]);
       await flushPromises();
 
-      expect(vm.detailPayloadFormat).toBe("base64");
+      const detail = wrapper.findComponent(MessageDetailDialog);
+      expect((detail.vm as any).detailPayloadFormat).toBe("base64");
       expect(wrapper.find(".payload-format-selector").exists()).toBe(true);
-      vm.copyPayload();
+      (detail.vm as any).copyPayload();
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith("AP+AQQo=");
 
-      vm.copyToPublish();
+      (detail.vm as any).copyToPublish();
       expect(mockSetCopyToPublish).toHaveBeenCalledWith({
         topic: "binary/topic",
         payload: "AP+AQQo=",
@@ -868,9 +868,11 @@ describe("MessageList Topic 筛选", () => {
 
       const vm = wrapper.vm as any;
       vm.showDetail(vm.messages[0]);
-      vm.detailPayloadFormat = "base64";
       await flushPromises();
-      vm.copyPayload();
+      const detail = wrapper.findComponent(MessageDetailDialog);
+      (detail.vm as any).detailPayloadFormat = "base64";
+      await flushPromises();
+      (detail.vm as any).copyPayload();
 
       expect(navigator.clipboard.writeText).toHaveBeenCalledWith("AP+AQQo=");
     });
@@ -898,56 +900,19 @@ describe("MessageList Topic 筛选", () => {
     });
   });
 
-  describe("导出", () => {
-    it("应导出完整本地历史，而不是当前保留窗口", async () => {
-      mockHistoryMessages.mockReturnValue([]);
-      mockFetchAllMessageHistory.mockResolvedValue([
-        {
-          id: 101,
-          server_id: 1,
-          direction: "receive",
-          topic: "history/topic",
-          payload: "from-history",
-          payload_format: "text",
-          qos: 0,
-          retain: false,
-          created_at: "2024-01-01T00:00:00Z",
-        },
-      ]);
-      mockSave.mockResolvedValue("/tmp/messages.json");
-
-      const wrapper = createWrapper();
-      await flushPromises();
-
-      const vm = wrapper.vm as any;
-      await vm.handleExportCommand("json");
-
-      expect(mockFetchAllMessageHistory).toHaveBeenCalledWith(1);
-      expect(mockWriteTextFile).toHaveBeenCalledTimes(1);
-
-      const [savedPath, content] = mockWriteTextFile.mock.calls[0];
-      expect(savedPath).toBe("/tmp/messages.json");
-      const [item] = JSON.parse(content);
-      expect(item).toMatchObject({
-        topic: "history/topic",
-        payloadText: "from-history",
-        payloadTextEncoding: "utf-8",
-        payloadBase64: "ZnJvbS1oaXN0b3J5",
-      });
-    });
-
+  describe("实时导出", () => {
     it("JSON 导出应无损保留非 UTF-8 Payload", async () => {
-      mockFetchAllMessageHistory.mockResolvedValue([
+      mockMessages.mockReturnValue([
         {
           id: 102,
           server_id: 1,
           direction: "publish",
           topic: "binary/topic",
-          payload: "AP+AQQo=",
-          payload_format: "base64",
+          payload: new Uint8Array([0x00, 0xff, 0x80, 0x41, 0x0a]),
+          payload_type: "base64",
           qos: 0,
           retain: false,
-          created_at: "2024-01-01T00:00:00Z",
+          timestamp: "2024-01-01T00:00:00Z",
         },
       ]);
       mockSave.mockResolvedValue("/tmp/messages.json");
@@ -966,17 +931,17 @@ describe("MessageList Topic 筛选", () => {
     });
 
     it("CSV 导出应包含 Base64 字节表示和文本编码列", async () => {
-      mockFetchAllMessageHistory.mockResolvedValue([
+      mockMessages.mockReturnValue([
         {
           id: 103,
           server_id: 1,
           direction: "publish",
           topic: "binary/topic",
-          payload: "AP+AQQo=",
-          payload_format: "base64",
+          payload: new Uint8Array([0x00, 0xff, 0x80, 0x41, 0x0a]),
+          payload_type: "base64",
           qos: 0,
           retain: false,
-          created_at: "2024-01-01T00:00:00Z",
+          timestamp: "2024-01-01T00:00:00Z",
         },
       ]);
       mockSave.mockResolvedValue("/tmp/messages.csv");

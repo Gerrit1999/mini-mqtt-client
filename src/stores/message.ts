@@ -1,8 +1,14 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import type { MessageHistory } from "@/types/mqtt";
+import type {
+  MessageHistory,
+  MessageHistoryCursor,
+  SearchMessageHistoryRequest,
+  SearchMessageHistoryResponse,
+} from "@/types/mqtt";
 import { useAppStore } from "@/stores/app";
+import { useMqttStore } from "@/stores/mqtt";
 
 export const useMessageStore = defineStore("message", () => {
   const appStore = useAppStore();
@@ -90,6 +96,47 @@ export const useMessageStore = defineStore("message", () => {
     return allMessages.reverse();
   }
 
+  async function searchMessageHistory(
+    request: SearchMessageHistoryRequest
+  ): Promise<SearchMessageHistoryResponse> {
+    return invoke<SearchMessageHistoryResponse>("search_message_history", {
+      request,
+    });
+  }
+
+  async function fetchHistoryTopics(serverId: number): Promise<string[]> {
+    return invoke<string[]>("get_history_topics", { serverId });
+  }
+
+  async function fetchAllMatchingHistory(
+    request: Omit<SearchMessageHistoryRequest, "limit" | "cursor">,
+    pageSize = 500
+  ): Promise<MessageHistory[]> {
+    const allMessages: MessageHistory[] = [];
+    let cursor: MessageHistoryCursor | undefined;
+    const effectivePageSize = Math.max(1, Math.min(1000, pageSize));
+    const maxPages = 10000;
+
+    for (let page = 0; page < maxPages; page++) {
+      const response = await searchMessageHistory({
+        ...request,
+        limit: effectivePageSize,
+        cursor,
+      });
+
+      if (response.items.length > 0) {
+        allMessages.push(...response.items);
+      }
+
+      if (!response.has_more || !response.next_cursor) {
+        break;
+      }
+      cursor = response.next_cursor;
+    }
+
+    return allMessages;
+  }
+
   function addMessage(serverId: number, message: MessageHistory) {
     const serverMessages = messages.value.get(serverId) || [];
     serverMessages.push(message);
@@ -115,6 +162,7 @@ export const useMessageStore = defineStore("message", () => {
     messages.value.set(serverId, []);
     realtimeMessages.value.set(serverId, []);
     setHasMoreHistory(serverId, false);
+    useMqttStore().bumpHistoryRevision?.(serverId);
   }
 
   function getMessages(serverId: number) {
@@ -162,6 +210,9 @@ export const useMessageStore = defineStore("message", () => {
     fetchMessageHistory,
     loadMoreMessageHistory,
     fetchAllMessageHistory,
+    searchMessageHistory,
+    fetchHistoryTopics,
+    fetchAllMatchingHistory,
     addMessage,
     clearHistory,
     getMessages,

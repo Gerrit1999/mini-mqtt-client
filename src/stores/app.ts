@@ -15,6 +15,7 @@ export interface AppSettings {
   mqtt_packet_size_limit_kb: number;
   message_retention_days: number;
   message_retention_count: number;
+  persist_message_history?: boolean;
 }
 
 // 复制到发布面板的消息数据
@@ -79,9 +80,6 @@ export const useAppStore = defineStore("app", () => {
   // 复制到发布面板的消息
   const copyToPublishData = ref<CopyToPublishData | null>(null);
 
-  // 消息列表自动滚动到底部
-  const autoScroll = ref(true);
-
   // 消息区与发送区布局
   const contentLayout = ref<ContentLayout>("horizontal");
 
@@ -91,9 +89,10 @@ export const useAppStore = defineStore("app", () => {
   // MQTT 收发包大小上限（KB）
   const mqttPacketSizeLimitKb = ref(1024);
 
-  // SQLite 消息历史保留策略
+  // SQLite 消息历史保留策略与持久化开关
   const messageRetentionDays = ref(30);
   const messageRetentionCount = ref(100000);
+  const persistMessageHistory = ref(true);
 
   // 获取系统主题（使用 Tauri API）
   const getSystemTheme = async (): Promise<"light" | "dark"> => {
@@ -242,28 +241,6 @@ export const useAppStore = defineStore("app", () => {
     sidebarCollapsed.value = !sidebarCollapsed.value;
   };
 
-  // 保存自动滚动设置到本地存储
-  const saveAutoScroll = () => {
-    localStorage.setItem("mqtt-client-auto-scroll", autoScroll.value ? "true" : "false");
-  };
-
-  // 初始化自动滚动设置
-  const initAutoScroll = () => {
-    const stored = localStorage.getItem("mqtt-client-auto-scroll");
-    if (stored === "false") {
-      autoScroll.value = false;
-    } else {
-      // 默认开启
-      autoScroll.value = true;
-    }
-  };
-
-  // 设置自动滚动
-  const setAutoScroll = (value: boolean) => {
-    autoScroll.value = value;
-    saveAutoScroll();
-  };
-
   // 设置并保存消息区与发送区布局（当前仅支持左右分栏）
   const setContentLayout = (_value: ContentLayout) => {
     contentLayout.value = "horizontal";
@@ -282,12 +259,14 @@ export const useAppStore = defineStore("app", () => {
       mqttPacketSizeLimitKb.value = settings.mqtt_packet_size_limit_kb;
       messageRetentionDays.value = settings.message_retention_days;
       messageRetentionCount.value = settings.message_retention_count;
+      persistMessageHistory.value = settings.persist_message_history ?? true;
     } catch (error) {
       console.warn("Failed to load app settings:", error);
       messageLimit.value = 1000;
       mqttPacketSizeLimitKb.value = 1024;
       messageRetentionDays.value = 30;
       messageRetentionCount.value = 100000;
+      persistMessageHistory.value = true;
     }
   };
 
@@ -302,6 +281,10 @@ export const useAppStore = defineStore("app", () => {
   const setMessageCleanupPolicy = (days: number, count: number) => {
     messageRetentionDays.value = days;
     messageRetentionCount.value = count;
+  };
+
+  const setPersistMessageHistory = (value: boolean) => {
+    persistMessageHistory.value = value;
   };
 
   // 设置当前视图
@@ -329,12 +312,12 @@ export const useAppStore = defineStore("app", () => {
     sidebarCollapsed,
     currentView,
     copyToPublishData,
-    autoScroll,
     contentLayout,
     messageLimit,
     mqttPacketSizeLimitKb,
     messageRetentionDays,
     messageRetentionCount,
+    persistMessageHistory,
     toggleTheme,
     setTheme,
     initTheme,
@@ -345,14 +328,13 @@ export const useAppStore = defineStore("app", () => {
     setCurrentView,
     setCopyToPublish,
     clearCopyToPublish,
-    setAutoScroll,
-    initAutoScroll,
     setContentLayout,
     initContentLayout,
     initAppSettings,
     setMessageLimit,
     setMqttPacketSizeLimitKb,
     setMessageCleanupPolicy,
+    setPersistMessageHistory,
     cleanup,
   };
 });

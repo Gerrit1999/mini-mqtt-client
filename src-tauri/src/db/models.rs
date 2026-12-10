@@ -98,6 +98,52 @@ pub struct MessageCleanupResult {
     pub vacuumed: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct MessageHistoryStats {
+    pub message_count: usize,
+    pub db_size_bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct MessageHistoryCursor {
+    pub created_at: String,
+    pub id: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SearchMessageHistoryRequest {
+    pub server_id: i64,
+    #[serde(default)]
+    pub keyword: Option<String>,
+    #[serde(default)]
+    pub match_case: bool,
+    #[serde(default)]
+    pub whole_word: bool,
+    #[serde(default)]
+    pub use_regex: bool,
+    #[serde(default)]
+    pub direction: Option<String>,
+    #[serde(default)]
+    pub topics: Option<Vec<String>>,
+    #[serde(default)]
+    pub start_time: Option<String>,
+    #[serde(default)]
+    pub end_time: Option<String>,
+    #[serde(default)]
+    pub limit: Option<usize>,
+    #[serde(default)]
+    pub cursor: Option<MessageHistoryCursor>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct SearchMessageHistoryResponse {
+    pub items: Vec<MessageHistory>,
+    pub has_more: bool,
+    pub next_cursor: Option<MessageHistoryCursor>,
+    pub total_count: Option<usize>,
+    pub truncated: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublishPayload {
     pub operation_id: String,

@@ -150,18 +150,33 @@ settings:
     changeSuccess: Storage folder changed, please restart the application
   messages:
     title: Messages
-    desc: Configure how many messages each connection keeps in the UI; exports still include the full local history
-    limit: Message Limit
+    desc: Configure the in-memory live list limit and local SQLite history persistence & retention policy
+    liveTitle: Live Messages
+    liveDesc: Controls the in-memory live feed only; clearing the live view never deletes local history
+    limit: Per-connection live limit
+    limitDesc: Oldest live rows are trimmed automatically once this cap is reached
+    itemsUnit: msgs
+    historyTitle: Local History
+    historyDesc: Persist incoming and outgoing traffic to local SQLite for search and export in History
+    persistHistory: Persist message history
+    persistHistoryDesc: When off, traffic stays in the live view and is not written to local SQLite
+    historyPausedHint: Recording paused — existing history remains searchable and can still be cleaned
     retentionDays: History Retention Days
+    retentionDaysDesc: Records older than this are removed automatically on startup or save
     retentionCount: Retained Per Connection
+    retentionCountDesc: Applied alongside retention days; oldest records are pruned first
     storageMaintenance: Storage Maintenance
-    cleanupAndVacuum: Clean and Compact
+    storageMaintenanceDesc: Prunes old records per retention policy and compacts SQLite to reclaim disk space
+    storageStats: "{size} used · {count} messages"
+    storageStatsEmpty: No history stored
+    cleanupAndVacuum: Optimize Now
     cleanupSuccess: Cleaned {count} historical messages
     daysUnit: days
   mqtt:
     title: MQTT
     desc: Configure the MQTT incoming and outgoing packet size limit; applies to new connections after saving
     packetSizeLimit: Packet Size Limit
+    packetSizeLimitDesc: Maximum payload size per MQTT packet; applies to new connections after saving
   log:
     title: Logs
     desc: Error logs are rotated daily, keeping up to 10 log files
@@ -263,7 +278,12 @@ onboarding:
 
 messages:
   title: Messages
+  tabs:
+    live: Live
+    history: History
   clear: Clear Messages
+  clearLive: Clear live view (keeps local history)
+  clearedLive: Live message list cleared
   export: Export Messages
   exportEmpty: No messages to export
   exportSuccess: Exported {count} messages to {path}
@@ -280,6 +300,28 @@ messages:
     wholeWord: Match whole word
     useRegex: Use regular expression
     invalidRegex: Invalid regular expression
+  history:
+    searchPlaceholder: Search local message history…
+    refresh: Refresh history
+    newMessagesAvailable: New history messages saved
+    resetFilters: Reset filters
+    clear: Permanently clear history
+    clearTitle: Permanently Clear History
+    clearConfirm: Are you sure you want to permanently delete all local message history for this connection? This cannot be undone.
+    emptyHistory: No persisted message history yet
+    noMatchingHistory: No history messages match the current filters
+    persistencePaused: History persistence is turned off in Settings; new traffic will not be recorded here
+    truncatedHint: Scan limit reached for this page; click to continue searching older records
+    timeRange:
+      label: Time range
+      all: All time
+      last1h: Last 1 hour
+      today: Today
+      last7d: Last 7 days
+      last30d: Last 30 days
+      custom: Custom range
+      startPlaceholder: Start time
+      endPlaceholder: End time
   direction:
     received: Received
     sent: Sent
@@ -295,7 +337,6 @@ messages:
   clearTitle: Clear Messages
   copied: Message copied
   formatJson: Format JSON
-  autoScroll: Auto scroll to bottom
   countSummary: Current retained / cumulative received
   loadMore: Load older messages
   loadingHistory: Loading message history

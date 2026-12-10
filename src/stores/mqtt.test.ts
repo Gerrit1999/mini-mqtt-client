@@ -65,10 +65,13 @@ vi.mock("@/i18n", () => ({
   },
 }));
 
+const mockAppState = vi.hoisted(() => ({
+  messageLimit: 1000,
+  persistMessageHistory: true,
+}));
+
 vi.mock("@/stores/app", () => ({
-  useAppStore: () => ({
-    messageLimit: 1000,
-  }),
+  useAppStore: () => mockAppState,
 }));
 
 vi.mock("@/utils/scriptEngine", async (importOriginal) => {
@@ -91,6 +94,8 @@ describe("useMqttStore", () => {
     connectionStateListener = null;
     subscriptionStateListener = null;
     publishStateListener = null;
+    mockAppState.messageLimit = 1000;
+    mockAppState.persistMessageHistory = true;
     vi.clearAllMocks();
     clearScriptCache();
     vi.mocked(ScriptEngine.executeAfterReceive).mockReset();
@@ -924,6 +929,65 @@ describe("useMqttStore", () => {
       expect(store.getServerMessages(1).map(message => message.receive_seq)).toEqual(["1", "2"]);
       expect(warning).toHaveBeenCalledTimes(1);
       dispatch.mockRestore(); warning.mockRestore();
+    });
+
+    it("persists in-flight received batches and bumps history revision even when live list is cleared", async () => {
+      const store = useMqttStore();
+      await store.initListeners();
+      let release!: () => void;
+      let started!: () => void;
+      const ready = new Promise<void>(resolve => { started = resolve; });
+      mockedInvoke.mockImplementation(async command => {
+        if (command === "get_enabled_scripts") return [{ code: "test" }];
+        if (command === "save_received_messages") return [501];
+        return [];
+      });
+      vi.mocked(ScriptEngine.executeAfterReceive).mockImplementationOnce(async (_scripts, payload) => {
+        started();
+        await new Promise<void>(resolve => { release = resolve; });
+        return payload;
+      });
+
+      const initialRevision = store.getHistoryRevision(1);
+      deliver([message(0, 1, [65])]);
+      const flushing = store.flushReceiveQueue();
+      await ready;
+
+      // Clear live list while receive batch 0 is still in flight
+      store.clearMessages(1);
+      expect(store.getServerMessages(1)).toHaveLength(0);
+
+      release();
+      await flushing;
+
+      // In-flight message MUST still persist to SQLite and bump history revision
+      expect(mockedInvoke).toHaveBeenCalledWith("save_received_messages", {
+        messages: [expect.objectContaining({ server_id: 1, topic: "receive/0", payload: "A" })],
+      });
+      expect(store.getHistoryRevision(1)).toBe(initialRevision + 1);
+      // Cleared live list remains empty (in-flight pre-clear batch does not leak back)
+      expect(store.getServerMessages(1)).toHaveLength(0);
+
+      // Subsequent arrivals after clear still appear in live list and bump revision again
+      mockedInvoke.mockImplementation(async command => command === "save_received_messages" ? [502] : []);
+      deliver([message(1, 1, [66])]);
+      await store.flushReceiveQueue();
+      expect(store.getServerMessages(1).map(m => m.topic)).toEqual(["receive/1"]);
+      expect(store.getHistoryRevision(1)).toBe(initialRevision + 2);
+    });
+
+    it("skips SQLite persistence and history revision bump when persistMessageHistory is false", async () => {
+      mockAppState.persistMessageHistory = false;
+      const store = useMqttStore();
+      await store.initListeners();
+
+      const initialRevision = store.getHistoryRevision(1);
+      deliver([message(0, 1, [65, 66])]);
+      await store.flushReceiveQueue();
+
+      expect(store.getServerMessages(1).map(m => m.topic)).toEqual(["receive/0"]);
+      expect(mockedInvoke).not.toHaveBeenCalledWith("save_received_messages", expect.anything());
+      expect(store.getHistoryRevision(1)).toBe(initialRevision);
     });
   });
 });

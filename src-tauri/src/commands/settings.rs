@@ -2,10 +2,11 @@ use std::fs;
 use std::path::PathBuf;
 use tauri::AppHandle;
 
+use crate::db::models::MessageHistoryStats;
 use crate::db::{
-    Storage, MAX_MESSAGE_LIMIT, MAX_MESSAGE_RETENTION_COUNT, MAX_MESSAGE_RETENTION_DAYS,
-    MAX_MQTT_PACKET_SIZE_LIMIT_KB, MIN_MESSAGE_LIMIT, MIN_MESSAGE_RETENTION_COUNT,
-    MIN_MESSAGE_RETENTION_DAYS, MIN_MQTT_PACKET_SIZE_LIMIT_KB,
+    read_message_history_stats, Storage, MAX_MESSAGE_LIMIT, MAX_MESSAGE_RETENTION_COUNT,
+    MAX_MESSAGE_RETENTION_DAYS, MAX_MQTT_PACKET_SIZE_LIMIT_KB, MIN_MESSAGE_LIMIT,
+    MIN_MESSAGE_RETENTION_COUNT, MIN_MESSAGE_RETENTION_DAYS, MIN_MQTT_PACKET_SIZE_LIMIT_KB,
 };
 
 #[derive(Debug, serde::Serialize)]
@@ -14,16 +15,22 @@ pub struct AppSettings {
     pub mqtt_packet_size_limit_kb: usize,
     pub message_retention_days: u32,
     pub message_retention_count: usize,
+    pub persist_message_history: bool,
 }
 
-#[tauri::command]
-pub fn get_app_settings(storage: tauri::State<Storage>) -> Result<AppSettings, String> {
-    Ok(AppSettings {
+fn current_app_settings(storage: &Storage) -> AppSettings {
+    AppSettings {
         message_limit: storage.get_message_limit(),
         mqtt_packet_size_limit_kb: storage.get_mqtt_packet_size_limit_kb(),
         message_retention_days: storage.get_message_retention_days(),
         message_retention_count: storage.get_message_retention_count(),
-    })
+        persist_message_history: storage.get_persist_message_history(),
+    }
+}
+
+#[tauri::command]
+pub fn get_app_settings(storage: tauri::State<Storage>) -> Result<AppSettings, String> {
+    Ok(current_app_settings(&storage))
 }
 
 #[tauri::command]
@@ -40,12 +47,7 @@ pub fn update_message_limit(
 
     storage.set_message_limit(message_limit)?;
 
-    Ok(AppSettings {
-        message_limit: storage.get_message_limit(),
-        mqtt_packet_size_limit_kb: storage.get_mqtt_packet_size_limit_kb(),
-        message_retention_days: storage.get_message_retention_days(),
-        message_retention_count: storage.get_message_retention_count(),
-    })
+    Ok(current_app_settings(&storage))
 }
 
 #[tauri::command]
@@ -64,12 +66,7 @@ pub fn update_mqtt_packet_size_limit(
 
     storage.set_mqtt_packet_size_limit_kb(mqtt_packet_size_limit_kb)?;
 
-    Ok(AppSettings {
-        message_limit: storage.get_message_limit(),
-        mqtt_packet_size_limit_kb: storage.get_mqtt_packet_size_limit_kb(),
-        message_retention_days: storage.get_message_retention_days(),
-        message_retention_count: storage.get_message_retention_count(),
-    })
+    Ok(current_app_settings(&storage))
 }
 
 #[tauri::command]
@@ -98,12 +95,26 @@ pub fn update_message_cleanup_policy(
 
     storage.set_message_cleanup_policy(message_retention_days, message_retention_count)?;
 
-    Ok(AppSettings {
-        message_limit: storage.get_message_limit(),
-        mqtt_packet_size_limit_kb: storage.get_mqtt_packet_size_limit_kb(),
-        message_retention_days: storage.get_message_retention_days(),
-        message_retention_count: storage.get_message_retention_count(),
-    })
+    Ok(current_app_settings(&storage))
+}
+
+#[tauri::command]
+pub fn update_persist_message_history(
+    storage: tauri::State<Storage>,
+    persist_message_history: bool,
+) -> Result<AppSettings, String> {
+    storage.set_persist_message_history(persist_message_history)?;
+    Ok(current_app_settings(&storage))
+}
+
+#[tauri::command]
+pub async fn get_message_history_stats(
+    storage: tauri::State<'_, Storage>,
+) -> Result<MessageHistoryStats, String> {
+    let db_path = storage.get_message_db_path().clone();
+    tokio::task::spawn_blocking(move || read_message_history_stats(&db_path))
+        .await
+        .map_err(|e| format!("History stats task failed: {e}"))?
 }
 
 /// 获取当前数据存储路径
@@ -145,8 +156,16 @@ pub fn migrate_data_path(
         let current_db_path = storage.get_message_db_path();
         let new_db_path = new_path.join("messages.sqlite");
         if current_db_path.exists() {
-            fs::copy(current_db_path, new_db_path)
+            storage.checkpoint_message_db()?;
+            fs::copy(current_db_path, &new_db_path)
                 .map_err(|e| format!("Failed to copy message db: {}", e))?;
+            for suffix in ["messages.sqlite-wal", "messages.sqlite-shm"] {
+                let sidecar = new_path.join(suffix);
+                if sidecar.exists() {
+                    fs::remove_file(&sidecar)
+                        .map_err(|e| format!("Failed to clean stale {}: {}", suffix, e))?;
+                }
+            }
         }
     }
 

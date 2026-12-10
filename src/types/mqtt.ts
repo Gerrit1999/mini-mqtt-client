@@ -186,6 +186,33 @@ export interface MessageHistory {
   confirmed_at?: string;
 }
 
+export interface MessageHistoryCursor {
+  created_at: string;
+  id: number;
+}
+
+export interface SearchMessageHistoryRequest {
+  server_id: number;
+  keyword?: string;
+  match_case?: boolean;
+  whole_word?: boolean;
+  use_regex?: boolean;
+  direction?: "all" | "publish" | "receive";
+  topics?: string[];
+  start_time?: string;
+  end_time?: string;
+  limit?: number;
+  cursor?: MessageHistoryCursor;
+}
+
+export interface SearchMessageHistoryResponse {
+  items: MessageHistory[];
+  has_more: boolean;
+  next_cursor?: MessageHistoryCursor | null;
+  total_count?: number | null;
+  truncated: boolean;
+}
+
 /**
  * 发布消息载荷
  */

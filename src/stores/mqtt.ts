@@ -104,6 +104,36 @@ export const useMqttStore = defineStore("mqtt", () => {
   // 每个 server 的累计接收计数（不受消息保留上限影响）
   const receivedCountByServer = ref<Map<number, number>>(new Map());
 
+  // 每个 server 的持久化历史变更版本号（用于通知历史面板有新消息落盘）
+  const historyRevisionByServer = ref<Map<number, number>>(new Map());
+  const globalHistoryRevision = ref(0);
+
+  // 视图清空水位线：清空实时列表后，仅阻止早于该 seq 的在途批次回到实时列表，持久化照常进行
+  const clearCutoffSeqByServer = new Map<number, number>();
+  let globalClearCutoffSeq = 0;
+
+  function getClearCutoffSeq(serverId: number): number {
+    return Math.max(globalClearCutoffSeq, clearCutoffSeqByServer.get(serverId) ?? 0);
+  }
+
+  function bumpHistoryRevision(serverId: number) {
+    const nextMap = new Map(historyRevisionByServer.value);
+    nextMap.set(serverId, (nextMap.get(serverId) ?? 0) + 1);
+    historyRevisionByServer.value = nextMap;
+  }
+
+  function bumpHistoryRevisions(serverIds: Iterable<number>) {
+    const nextMap = new Map(historyRevisionByServer.value);
+    for (const serverId of serverIds) {
+      nextMap.set(serverId, (nextMap.get(serverId) ?? 0) + 1);
+    }
+    historyRevisionByServer.value = nextMap;
+  }
+
+  function bumpAllHistoryRevisions() {
+    globalHistoryRevision.value += 1;
+  }
+
   // Broker 确认的连接级订阅运行状态（按 server_id 和 topic 分组）
   const subscriptionStates = ref<
     Map<number, Map<string, SubscriptionRuntimeState>>
@@ -144,6 +174,7 @@ export const useMqttStore = defineStore("mqtt", () => {
   }
   type PendingReceive = Omit<ReceivedMessage, "payload"> & { payload: Uint8Array; displaySeq: number };
   const receiveQueue = new ReceiveQueue<PendingReceive>(async (items, reserve) => {
+    const persistHistory = appStore.persistMessageHistory !== false;
     const displayed: MqttMessage[] = [];
     const history: ReceivedHistoryInput[] = [];
     for (const item of items) {
@@ -154,21 +185,29 @@ export const useMqttStore = defineStore("mqtt", () => {
         // Admission reserves 8x input bytes for byte copies and UTF-16/hex history.
         const expansion = Math.max(0, bytes.length - item.payload.length) * 8;
         if (expansion && !reserve(expansion)) { receiveQueue.drop(); continue; }
-        const stored = encodePayloadForStorage(bytes);
         displayed.push(message);
-        history.push({
-          server_id: message.server_id, topic: message.topic, payload: stored.payload,
-          payload_format: stored.format, qos: message.qos, retain: message.retain,
-          timestamp: message.timestamp!,
-        });
+        if (persistHistory) {
+          const stored = encodePayloadForStorage(bytes);
+          history.push({
+            server_id: message.server_id, topic: message.topic, payload: stored.payload,
+            payload_format: stored.format, qos: message.qos, retain: message.retain,
+            timestamp: message.timestamp!,
+          });
+        }
       } catch (error) { receiveQueue.failure(error); }
     }
-    if (!history.length) return;
-    try {
-      const ids = await invoke<number[]>("save_received_messages", { messages: history });
-      ids?.forEach((id, index) => { displayed[index].id = id; });
-    } catch (error) { receiveQueue.failure(error); }
-    flushMessageQueue(displayed);
+    if (!displayed.length) return;
+    if (persistHistory && history.length) {
+      try {
+        const ids = await invoke<number[]>("save_received_messages", { messages: history });
+        ids?.forEach((id, index) => { displayed[index].id = id; });
+        bumpHistoryRevisions(new Set(history.map((item) => item.server_id)));
+      } catch (error) { receiveQueue.failure(error); }
+    }
+    const visible = displayed.filter(
+      (message) => (message.seq ?? Number.MAX_SAFE_INTEGER) >= getClearCutoffSeq(message.server_id)
+    );
+    flushMessageQueue(visible);
   }, updateReceiveStats, receiveFailure);
 
   const flushReceiveQueue = () => receiveQueue.flush();
@@ -210,7 +249,10 @@ export const useMqttStore = defineStore("mqtt", () => {
   function flushMessageQueue(received: MqttMessage[] = []) {
     if (batchTimeout) clearTimeout(batchTimeout);
     batchTimeout = null;
-    const queued = messageQueue.splice(0).concat(received);
+    const queued = messageQueue
+      .splice(0)
+      .concat(received)
+      .filter((msg) => (msg.seq ?? Number.MAX_SAFE_INTEGER) >= getClearCutoffSeq(msg.server_id));
     if (queued.length === 0) return;
 
     const newMap = new Map(messagesByServer.value);
@@ -515,6 +557,9 @@ export const useMqttStore = defineStore("mqtt", () => {
           format: request.format,
         } satisfies PublishPayload,
       });
+      if (appStore.persistMessageHistory !== false) {
+        bumpHistoryRevision(serverId);
+      }
       upsertTrackedPublish(serverId, operationId, {
         id: result.id,
         timestamp: result.created_at,
@@ -526,6 +571,9 @@ export const useMqttStore = defineStore("mqtt", () => {
       });
       return result;
     } catch (error) {
+      if (appStore.persistMessageHistory !== false) {
+        bumpHistoryRevision(serverId);
+      }
       const publishError = error instanceof Error ? error.message : String(error);
       upsertTrackedPublish(serverId, operationId, {
         publish_status: "failed",
@@ -596,6 +644,10 @@ export const useMqttStore = defineStore("mqtt", () => {
     return receivedCountByServer.value.get(serverId) || 0;
   };
 
+  const getHistoryRevision = (serverId: number): number => {
+    return (historyRevisionByServer.value.get(serverId) ?? 0) + globalHistoryRevision.value;
+  };
+
   const applyMessageLimit = () => {
     const limit = appStore.messageLimit;
     const newMap = new Map<number, MqttMessage[]>();
@@ -608,14 +660,23 @@ export const useMqttStore = defineStore("mqtt", () => {
     messagesByServer.value = newMap;
   };
 
-  // 清空消息
+  // 清空消息（仅清空实时视图内存，不删除 SQLite 持久化历史）
   const clearMessages = (serverId?: number) => {
     const newMap = new Map(messagesByServer.value);
     const newCountMap = new Map(receivedCountByServer.value);
-    if (serverId) {
+    if (serverId !== undefined) {
+      clearCutoffSeqByServer.set(serverId, nextSeq);
+      for (let i = messageQueue.length - 1; i >= 0; i--) {
+        if (messageQueue[i].server_id === serverId) {
+          messageQueue.splice(i, 1);
+        }
+      }
       newMap.delete(serverId);
       newCountMap.delete(serverId);
     } else {
+      globalClearCutoffSeq = nextSeq;
+      clearCutoffSeqByServer.clear();
+      messageQueue.length = 0;
       newMap.clear();
       newCountMap.clear();
     }
@@ -663,6 +724,7 @@ export const useMqttStore = defineStore("mqtt", () => {
     connectionStates,
     messagesByServer,
     receivedCountByServer,
+    historyRevisionByServer,
     receiveStats,
     flushReceiveQueue,
     subscriptionStates,
@@ -681,6 +743,9 @@ export const useMqttStore = defineStore("mqtt", () => {
     supportsCapability,
     getServerMessages,
     getReceivedCount,
+    getHistoryRevision,
+    bumpHistoryRevision,
+    bumpAllHistoryRevisions,
     applyMessageLimit,
     clearMessages,
     addPublishMessage,
