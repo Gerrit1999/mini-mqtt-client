@@ -1,63 +1,83 @@
 <template>
-  <div v-if="activeServer" class="header">
-    <!-- 左侧：Server 信息 -->
-    <div class="header-left">
-      <span class="status-indicator" :class="connectionStatus" />
-      <div class="server-details">
-        <span class="server-name">{{ activeServer.server.name }}</span>
-        <span class="server-address">{{ formatServerAddress(activeServer.server) }}</span>
-        <span
-          v-if="connectionStatus === 'reconnecting'"
-          class="reconnect-detail"
-          :title="localizedConnectionError"
+  <header class="header">
+    <button
+      type="button"
+      class="mobile-menu-btn"
+      :aria-label="$t('sidebar.server')"
+      :aria-expanded="props.sidebarOpen"
+      @click="emit('toggleSidebar')"
+    >
+      <el-icon aria-hidden="true"><Expand /></el-icon>
+    </button>
+    <template v-if="activeServer">
+      <div class="header-left">
+        <span class="status-pill" :class="`status-pill--${connectionStatus}`">
+          <span class="status-indicator" :class="connectionStatus" aria-hidden="true" />
+          <span class="status-pill__text">{{ statusText }}</span>
+        </span>
+        <div class="server-details">
+          <div class="server-primary-row">
+            <h1 class="server-name text-ellipsis">{{ activeServer.server.name }}</h1>
+            <span class="server-specs tabular-nums">
+              <span class="server-address">{{ formatServerAddress(activeServer.server) }}</span>
+              <span class="spec-sep" aria-hidden="true">·</span>
+              <span>MQTT {{ displayedProtocolVersion }}</span>
+              <template v-if="activeServer.server.use_tls">
+                <span class="spec-sep" aria-hidden="true">·</span>
+                <span class="spec-tls">TLS</span>
+              </template>
+              <span class="spec-sep" aria-hidden="true">·</span>
+              <span>{{ activeServer.server.keep_alive }}s</span>
+            </span>
+          </div>
+          <span
+            v-if="connectionStatus === 'reconnecting' && reconnectDetail"
+            class="reconnect-detail"
+            :title="localizedConnectionError"
+          >
+            {{ reconnectDetail }}
+          </span>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <el-button
+          v-if="connectionStatus === 'disconnected' || connectionStatus === 'error'"
+          type="primary"
+          size="small"
+          :icon="Connection"
+          :loading="connecting"
+          @click="handleConnect"
         >
-          {{ reconnectDetail }}
+          {{ $t('header.connect') }}
+        </el-button>
+        <el-button
+          v-else-if="connectionStatus === 'connected' || connectionStatus === 'reconnecting'"
+          type="danger"
+          size="small"
+          plain
+          :icon="SwitchButton"
+          @click="handleDisconnect"
+        >
+          {{ $t('header.disconnect') }}
+        </el-button>
+        <el-button v-else type="warning" size="small" :loading="true" disabled>
+          {{ $t('header.connecting') }}
+        </el-button>
+      </div>
+    </template>
+
+    <template v-else>
+      <div class="header-empty">
+        <h1 class="header-empty__title">
+          {{ hasServers ? $t('header.selectServerTitle') : $t('header.noServerTitle') }}
+        </h1>
+        <span class="header-empty__hint">
+          {{ hasServers ? $t('header.selectServerHint') : $t('header.noServerHint') }}
         </span>
       </div>
-      <el-tag :type="statusTagType" size="small" effect="plain">{{ statusText }}</el-tag>
-    </div>
-
-    <div class="header-controls">
-      <el-tag size="small" type="info" effect="plain">
-        MQTT {{ displayedProtocolVersion }}
-      </el-tag>
-      <el-tag
-        v-if="activeServer.server.use_tls"
-        class="tls-tag"
-        size="small"
-        type="success"
-        effect="plain"
-      >
-        TLS
-      </el-tag>
-      <el-tag size="small" effect="plain">
-        Keep Alive: {{ activeServer.server.keep_alive }}s
-      </el-tag>
-      <el-button
-        v-if="connectionStatus === 'disconnected' || connectionStatus === 'error'"
-        type="primary"
-        size="small"
-        :icon="Connection"
-        :loading="connecting"
-        @click="handleConnect"
-      >
-        {{ $t('header.connect') }}
-      </el-button>
-      <el-button
-        v-else-if="connectionStatus === 'connected' || connectionStatus === 'reconnecting'"
-        type="danger"
-        size="small"
-        plain
-        :icon="SwitchButton"
-        @click="handleDisconnect"
-      >
-        {{ $t('header.disconnect') }}
-      </el-button>
-      <el-button v-else type="warning" size="small" :loading="true" disabled>
-        {{ $t('header.connecting') }}
-      </el-button>
-    </div>
-  </div>
+    </template>
+  </header>
 </template>
 
 <script setup lang="ts">
@@ -65,6 +85,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import {
   Connection,
+  Expand,
   SwitchButton,
 } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
@@ -73,13 +94,23 @@ import { useMqttStore } from "@/stores/mqtt";
 import type { MqttServer } from "@/types/mqtt";
 import { formatMqttOsError } from "@/utils/mqttErrorHandler";
 
+const props = withDefaults(defineProps<{
+  sidebarOpen?: boolean;
+}>(), {
+  sidebarOpen: false,
+});
+
+const emit = defineEmits<{
+  addServer: [];
+  toggleSidebar: [];
+}>();
+
 const { t } = useI18n();
 
 const serverStore = useServerStore();
 const mqttStore = useMqttStore();
 const connecting = ref(false);
 
-// 格式化服务器地址为 协议://host:port 格式
 const formatServerAddress = (server: MqttServer): string => {
   const protocol = server.protocol ?? (server.use_tls ? "mqtts" : "mqtt");
   const address = `${protocol}://${server.host}:${server.port}`;
@@ -93,6 +124,7 @@ const formatServerAddress = (server: MqttServer): string => {
 };
 
 const activeServer = computed(() => serverStore.activeServer);
+const hasServers = computed(() => Array.isArray(serverStore.servers) && serverStore.servers.length > 0);
 
 const connectionStatus = computed(() => {
   if (!activeServer.value?.server.id) return "disconnected";
@@ -171,20 +203,6 @@ const statusText = computed(() => {
   }
 });
 
-const statusTagType = computed(() => {
-  switch (connectionStatus.value) {
-    case "connected":
-      return "success";
-    case "connecting":
-    case "reconnecting":
-      return "warning";
-    case "error":
-      return "danger";
-    default:
-      return "info";
-  }
-});
-
 const handleConnect = async () => {
   const server = activeServer.value;
   if (!server?.server.id) return;
@@ -209,7 +227,6 @@ const handleDisconnect = async () => {
     ElMessage.error(`${t('errors.disconnectFailed')}: ${e}`);
   }
 };
-
 </script>
 
 <style scoped lang="scss">
@@ -219,10 +236,9 @@ const handleDisconnect = async () => {
   justify-content: space-between;
   padding: 0 20px;
   height: 100%;
-  background-color: var(--sidebar-bg);
+  background-color: var(--card-bg);
   border-bottom: 1px solid var(--app-border-color);
   gap: 16px;
-  flex-wrap: wrap;
 }
 
 .header-left {
@@ -230,94 +246,175 @@ const handleDisconnect = async () => {
   align-items: center;
   gap: 12px;
   flex: 1;
-  min-width: 200px;
+  min-width: 0;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--app-badge-radius);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+
+  &--connected {
+    background-color: var(--status-connected-bg);
+    border-color: var(--status-connected-border);
+    color: var(--status-connected);
+  }
+
+  &--connecting,
+  &--reconnecting {
+    background-color: var(--status-connecting-bg);
+    border-color: var(--status-connecting-border);
+    color: var(--status-connecting);
+  }
+
+  &--error {
+    background-color: var(--status-error-bg);
+    border-color: var(--status-error-border);
+    color: var(--status-error);
+  }
+
+  &--disconnected {
+    background-color: var(--status-disconnected-bg);
+    border-color: var(--status-disconnected-border);
+    color: var(--status-disconnected);
+  }
 }
 
 .server-details {
   display: flex;
   flex-direction: column;
-  gap: 0px;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.server-primary-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: nowrap;
 }
 
 .server-name {
-  font-size: 14px;
+  font-size: var(--font-size-lg);
   font-weight: 600;
   color: var(--app-text-color);
-  line-height: 1.3;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  flex-shrink: 1;
+  min-width: 0;
 }
 
-.server-address {
-  font-size: 11px;
-  font-family: "Fira Code", "Consolas", monospace;
+.server-specs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
   color: var(--app-text-secondary);
-  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spec-sep {
+  color: var(--app-text-muted);
+  opacity: 0.7;
+}
+
+.spec-tls {
+  color: var(--status-connected);
+  font-weight: 600;
 }
 
 .reconnect-detail {
-  max-width: min(42vw, 520px);
+  max-width: min(50vw, 560px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   color: var(--status-error);
   line-height: 1.3;
 }
 
 .header-controls {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  display: flex;
   align-items: center;
-  gap: var(--app-control-gap);
-  margin-inline-start: auto;
-
-  &:has(> .tls-tag) {
-    grid-template-columns: 1fr max-content 1fr 1fr;
-  }
+  gap: 8px;
+  flex-shrink: 0;
 }
 
-.header-left,
-.header-controls {
-  :deep(.el-tag) {
-    height: var(--app-control-height-small);
-    padding: 0 var(--app-control-padding-x-small);
-    border-radius: var(--app-control-radius);
-  }
+.header-empty {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
 }
 
-.status-indicator {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.header-empty__title {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--app-text-color);
+  white-space: nowrap;
+}
+
+.header-empty__hint {
+  font-size: var(--font-size-sm);
+  color: var(--app-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-menu-btn {
+  display: none;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--app-control-radius);
+  border: 1px solid var(--app-border-color);
+  background-color: var(--card-bg);
+  color: var(--app-text-secondary);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   flex-shrink: 0;
 
-  &.connected {
-    background-color: var(--status-connected);
-    box-shadow: 0 0 6px var(--status-connected);
-  }
-
-  &.connecting,
-  &.reconnecting {
-    background-color: var(--status-connecting);
-    animation: pulse 1.5s infinite;
-  }
-
-  &.disconnected {
-    background-color: var(--status-disconnected);
-  }
-
-  &.error {
-    background-color: var(--status-error);
+  &:hover {
+    background-color: var(--surface-subtle);
+    color: var(--app-text-color);
   }
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
+@media (max-width: 768px) {
+  .mobile-menu-btn {
+    display: inline-flex;
   }
-  50% {
-    opacity: 0.5;
+
+  .header {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .header-empty__hint,
+  .server-specs {
+    display: none;
+  }
+
+  .header-empty__title,
+  .server-name {
+    font-size: var(--font-size-base);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 </style>

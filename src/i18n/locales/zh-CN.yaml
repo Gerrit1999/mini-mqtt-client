@@ -9,7 +9,9 @@ common:
   edit: 编辑
   copy: 复制
   close: 关闭
-  loading: 加载中...
+  yes: 是
+  no: 否
+  loading: 加载中…
   success: 成功
   error: 错误
   warning: 警告
@@ -20,6 +22,10 @@ header:
   disconnect: 断开
   connecting: 连接中
   settings: 设置
+  noServerTitle: 准备开始 MQTT 调试
+  noServerHint: 先添加一个 Broker 服务器连接，即可订阅主题与收发消息
+  selectServerTitle: 选择一个服务器开始调试
+  selectServerHint: 从左侧列表中点击任意服务器，即可查看订阅并建立连接
   connectionError:
     connectionLost: 连接已中断：{details}
     connectFailed: 连接尝试失败：{details}
@@ -27,7 +33,7 @@ header:
     unknown: 连接错误：{details}
   status:
     connected: 已连接
-    connecting: 连接中...
+    connecting: 连接中…
     reconnecting: 正在重连 · 第 {attempt} 次
     retryingIn: "{seconds} 秒后重试"
     disconnected: 未连接
@@ -40,6 +46,7 @@ sidebar:
   addGroup: 添加分组
   ungrouped: 未分组
   noServer: 暂无 Server
+  noServerGuide: 点击上方 + 添加首个连接
   subscription: 订阅
   subscribe: 订阅
   addSubscription: 添加订阅
@@ -67,6 +74,13 @@ sidebar:
     light: 浅色模式
     dark: 深色模式
     auto: 跟随系统
+  tools:
+    navLabel: 工作区工具
+    selectServerFirst: 请先添加并选择一个服务器连接
+    templates: 模板
+    scripts: 脚本
+    env: 变量
+    settings: 设置
   update:
     newVersionFound: 发现新版本
     confirmDownload: 发现新版本 {version}，是否安装并重启应用？
@@ -192,8 +206,8 @@ updater:
     installing: 正在准备或安装更新
   impacts:
     mqtt: MQTT 连接（已连接、连接中或重连中）将断开
-    scheduled: 定时发布将停止
-    timed: 定时消息将停止
+    scheduled: 批量发送将停止
+    timed: 循环发送将停止
     publish: 未保存的发布草稿可能丢失
     server: 未保存的服务器配置可能丢失
     subscription: 未保存的订阅更改可能丢失
@@ -211,8 +225,11 @@ publish:
   send: 发送
   clear: 清空
   saveTemplate: 保存模板
-  scheduledPublish: 定时发布
-  timedMessage: 定时消息
+  loadTemplate: 载入模板
+  scheduledPublish: 批量发送
+  scheduledPublishHint: 按顺序循环批量发送多个命令模板
+  timedMessage: 循环发送
+  timedMessageHint: 按固定间隔重复发送当前编辑的消息
   openScripts: 脚本管理
   openTemplates: 命令模板
   payloadType: 格式
@@ -222,6 +239,27 @@ publish:
   type: 类型
   collapsePanel: 收起发送区
   expandPanel: 展开发送区
+  noServerHint: 请先添加并选择一个服务器连接后再发送消息
+  selectServerHint: 请先从左侧选择一个服务器连接后再发送消息
+  disconnectedHint: 请先在顶部连接服务器后再发送消息
+
+onboarding:
+  selectServerTitle: 从左侧选择一个服务器
+  selectServerDesc: 点击左侧任意 Broker 连接，即可查看订阅主题、建立连接并开始收发消息
+  welcomeTitle: 三步开始 MQTT 调试
+  welcomeDesc: 连接 Broker、订阅感兴趣的话题，即可实时查看与发送消息
+  step1Title: 添加连接
+  step1Desc: 配置 Broker 地址、端口与协议版本
+  step2Title: 建立连接
+  step2Desc: 点击顶部「连接」接入服务端
+  step3Title: 订阅与发送
+  step3Desc: 订阅 Topic 监听消息，或打开发布区发送测试数据
+  disconnectedTitle: 当前未连接到服务器
+  disconnectedDesc: 点击下方按钮即可连接并开始接收实时消息
+  connectedEmptyTitle: 已连接，等待消息到达
+  connectedEmptyDesc: 在侧栏添加订阅主题以接收数据，或在发布区直接发送一条测试消息
+  quickConnect: 立即连接
+  addSubscription: 添加订阅
 
 messages:
   title: 消息列表
@@ -234,8 +272,10 @@ messages:
   copyPayload: 复制
   copyToPublish: 复制到发布
   payloadSize: Payload 大小
+  time: 时间
   search:
-    placeholder: 搜索消息...
+    placeholder: 搜索消息…
+    options: 搜索选项
     matchCase: 区分大小写
     wholeWord: 全词匹配
     useRegex: 使用正则表达式
@@ -278,7 +318,7 @@ template:
   deleteTitle: 删除模板
   allCategories: 全部
   uncategorized: 未分类
-  searchPlaceholder: 搜索模板...
+  searchPlaceholder: 搜索模板…
   saveSuccess: 模板已保存
   loadSuccess: 已加载
   deleteSuccess: 模板已删除
@@ -342,7 +382,7 @@ script:
     getAll: 获取所有环境变量数组
 
 timedMessage:
-  title: 定时消息
+  title: 循环发送
   frequency: 发送频率
   frequencyUnit: 秒
   frequencyPlaceholder: 请输入发送频率
@@ -350,11 +390,11 @@ timedMessage:
   frequencyMax: 频率不能大于 3600 秒
   start: 开始发送
   stop: 停止发送
-  running: 定时发送中
+  running: 循环发送中
   runningWithCount: 已发送 {count} 条
 
 scheduled:
-  title: 定时发布
+  title: 批量发送
   selectTemplate: 命令列表
   noTemplateSelected: 请选择要发布的模板
   mode: 发送配置
@@ -367,7 +407,7 @@ scheduled:
   cronHelp: 例如：*/5 * * * * (每5分钟)
   executeTime: 执行时间
   selectTime: 选择时间
-  start: 开始发布
+  start: 开始发送
   stop: 停止
   running: 运行中
   nextExecution: 下次执行
@@ -392,6 +432,10 @@ scheduled:
 server:
   addTitle: 添加服务器
   editTitle: 编辑服务器
+  tabs:
+    basic: 基础连接
+    auth: 身份认证
+    advanced: 高级与 TLS
   name: 名称
   namePlaceholder: 例如：本地测试服务器
   group: 分组

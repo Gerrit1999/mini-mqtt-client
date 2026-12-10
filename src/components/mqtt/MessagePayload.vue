@@ -419,9 +419,9 @@ defineExpose({
 
 <style scoped lang="scss">
 .message-payload {
-  font-family: "Fira Code", "JetBrains Mono", "Consolas", monospace;
-  font-size: 12px;
-  line-height: 1.45;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
 }
 
 .message-payload.preview {
@@ -459,10 +459,10 @@ defineExpose({
 }
 
 .payload-content {
-  padding: 4px 6px;
-  background-color: var(--sidebar-bg);
-  border: 1px solid var(--app-border-color);
-  border-radius: 6px;
+  padding: 5px 9px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--app-border-subtle);
+  border-radius: var(--app-badge-radius);
 
   pre {
     margin: 0;
@@ -580,7 +580,7 @@ defineExpose({
   color: var(--app-text-color, #27272a);
   border: 1px solid var(--app-border-color, #e1e1e6);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
-  font-family: "Fira Code", "JetBrains Mono", "Consolas", monospace;
+  font-family: var(--app-font-mono);
   font-size: 12px;
   line-height: 1.45;
   white-space: nowrap;
@@ -609,17 +609,17 @@ html.dark .payload-timestamp-tooltip {
 }
 
 .payload-timestamp-tooltip__offset {
-  font-size: 11px;
-  color: var(--app-text-secondary, #64646e);
+  font-size: var(--font-size-xs);
+  color: var(--app-text-secondary, #4b5563);
 }
 
 .payload-timestamp-tooltip__unit {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-size-xs);
+  font-weight: 600;
   padding: 0 5px;
-  border-radius: 4px;
-  background-color: var(--primary-light, #edebff);
-  color: var(--primary-color, #5345c9);
+  border-radius: var(--app-badge-radius);
+  background-color: var(--primary-light, #eaf1fd);
+  color: var(--primary-color, #1d5fd1);
 }
 
 .payload-timestamp-tooltip__secondary {
@@ -627,8 +627,8 @@ html.dark .payload-timestamp-tooltip {
   align-items: center;
   gap: 6px;
   margin-top: 2px;
-  font-size: 11px;
-  color: var(--app-text-secondary, #64646e);
+  font-size: var(--font-size-xs);
+  color: var(--app-text-secondary, #4b5563);
 }
 
 .payload-timestamp-tooltip__utc-label {

@@ -9,7 +9,12 @@
         clearable
         size="default"
       />
-      <el-select v-model="scopeFilter" class="drawer-scope-select" size="default">
+      <el-select
+        v-model="scopeFilter"
+        class="drawer-scope-select"
+        size="default"
+        :aria-label="$t('template.scopeFilterAll')"
+      >
         <el-option :label="$t('template.scopeFilterAll')" value="all" />
         <el-option :label="$t('template.global')" value="global" />
         <el-option :label="$t('template.connectionOnly')" value="connection" />
@@ -220,7 +225,7 @@ function getPayloadTypeTag(type: string) {
 function formatPayload(payload: string): string {
   const maxLen = 100
   if (payload.length > maxLen) {
-    return payload.substring(0, maxLen) + '...'
+    return payload.substring(0, maxLen) + '…'
   }
   return payload
 }
@@ -360,7 +365,7 @@ function handleSaved() {
 }
 
 .card-name {
-  font-size: 14px;
+  font-size: var(--font-size-base);
   font-weight: 600;
   color: var(--app-text-color);
   min-width: 0;
@@ -387,10 +392,10 @@ function handleSaved() {
   color: var(--app-text-secondary);
 
   code {
-    font-family: 'Fira Code', 'Consolas', monospace;
-    background-color: var(--sidebar-hover);
+    font-family: var(--app-font-mono);
+    background-color: var(--surface-subtle);
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: var(--app-badge-radius);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -400,14 +405,15 @@ function handleSaved() {
 
 .card-payload {
   margin-bottom: 12px;
-  
+
   pre {
     margin: 0;
-    padding: 10px;
-    background-color: var(--sidebar-hover);
-    border-radius: 6px;
-    font-family: 'Fira Code', 'Consolas', monospace;
-    font-size: 12px;
+    padding: 8px 10px;
+    background-color: var(--surface-subtle);
+    border: 1px solid var(--app-border-subtle);
+    border-radius: var(--app-control-radius);
+    font-family: var(--app-font-mono);
+    font-size: var(--font-size-sm);
     line-height: 1.5;
     color: var(--app-text-color);
     overflow: hidden;

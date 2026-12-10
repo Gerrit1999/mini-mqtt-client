@@ -1,46 +1,82 @@
 <template>
   <div
     ref="mainContentRef"
-    class="main-content"
-    :class="[
-      `is-${contentLayout}`,
-      {
-        resizing: isResizing,
-        'panel-size-transitioning': panelSizeTransitioning,
-      },
-    ]"
+    class="main-content is-horizontal"
+    :class="{
+      resizing: isResizing,
+      'panel-size-transitioning': panelSizeTransitioning,
+      'is-mobile-publish': mobileActivePane === 'publish',
+    }"
   >
-    <!-- 消息列表 -->
-    <MessageList class="message-list" />
+    <!-- 窄屏视图切换条 -->
+    <div class="mobile-pane-tabs" role="tablist" :aria-label="$t('messages.title')">
+      <button
+        type="button"
+        role="tab"
+        class="mobile-pane-tab"
+        :class="{ active: mobileActivePane === 'messages' }"
+        :aria-selected="mobileActivePane === 'messages'"
+        @click="mobileActivePane = 'messages'"
+      >
+        {{ $t('messages.title') }}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="mobile-pane-tab"
+        :class="{ active: mobileActivePane === 'publish' }"
+        :aria-selected="mobileActivePane === 'publish'"
+        @click="mobileActivePane = 'publish'"
+      >
+        {{ $t('publish.title') }}
+      </button>
+    </div>
 
-    <div
-      v-show="!publishPanelCollapsed"
-      class="panel-resizer"
-      @mousedown="handleResizeStart"
-    />
+    <div class="workspace-panes">
+      <!-- 实时消息时间线 -->
+      <MessageList
+        class="message-list"
+        @add-server="emit('addServer')"
+        @add-subscription="emit('addSubscription')"
+      />
 
-    <!-- 发布消息 -->
-    <PublishPanel
-      class="publish-panel"
-      :style="publishPanelStyle"
-      :collapsed="publishPanelCollapsed"
-      :layout="contentLayout"
-      :scheduled-publish-running="scheduledPublishRunning"
-      :timed-message-running="timedMessageRunning"
-      @save-template="handleSaveTemplate"
-      @open-templates="handleOpenTemplates"
-      @scheduled-publish="handleScheduledPublish"
-      @toggle-collapse="handleTogglePublishPanel"
-      @update:timed-message-running="handleTimedMessageRunningChange"
-    />
+      <!-- 拖拽与键盘可调分栏器 -->
+      <div
+        v-show="!publishPanelCollapsed"
+        class="panel-resizer"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        :aria-label="$t('publish.title')"
+        :aria-valuemin="MIN_PUBLISH_PANEL_WIDTH"
+        :aria-valuemax="Math.round(getMaxPublishPanelSize())"
+        :aria-valuenow="Math.round(publishPanelWidth)"
+        @mousedown="handleResizeStart"
+        @keydown="handleResizerKeydown"
+      />
+
+      <!-- 右侧发布面板 -->
+      <PublishPanel
+        class="publish-panel"
+        :style="publishPanelStyle"
+        :collapsed="publishPanelCollapsed"
+        layout="horizontal"
+        :scheduled-publish-running="scheduledPublishRunning"
+        :timed-message-running="timedMessageRunning"
+        @save-template="emit('saveTemplate', $event)"
+        @open-templates="emit('openTemplates')"
+        @scheduled-publish="emit('scheduledPublish')"
+        @toggle-collapse="handleTogglePublishPanel"
+        @update:timed-message-running="emit('update:timedMessageRunning', $event)"
+      />
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, type CSSProperties } from "vue";
 import MessageList from "./MessageList.vue";
 import PublishPanel from "./PublishPanel.vue";
-import { useAppStore } from "@/stores/app";
 import type { PayloadFormat } from "@/types/mqtt";
 
 interface SaveTemplateData {
@@ -56,51 +92,52 @@ defineProps<{
   timedMessageRunning: boolean;
 }>();
 
-const mainContentRef = ref<HTMLElement | null>(null);
-const isResizing = ref(false);
-const publishPanelHeight = ref(320);
-const publishPanelWidth = ref(420);
-const publishPanelCollapsed = ref(false);
-const panelSizeTransitioning = ref(false);
-const appStore = useAppStore();
-const contentLayout = computed(() => appStore.contentLayout);
-const isHorizontal = computed(() => contentLayout.value === "horizontal");
+const emit = defineEmits<{
+  saveTemplate: [data: SaveTemplateData];
+  openTemplates: [];
+  scheduledPublish: [];
+  "update:timedMessageRunning": [value: boolean];
+  addServer: [];
+  addSubscription: [];
+}>();
 
-const MIN_MESSAGE_LIST_HEIGHT = 120;
-const MIN_MESSAGE_LIST_WIDTH = 280;
-const MIN_PUBLISH_PANEL_HEIGHT = 280;
-const MIN_PUBLISH_PANEL_WIDTH = 320;
-const COLLAPSED_PUBLISH_PANEL_SIZE = 52;
+const mainContentRef = ref<HTMLElement | null>(null);
+const isResizing = shallowRef(false);
+const publishPanelWidth = shallowRef(420);
+const containerWidth = shallowRef(1160);
+const publishPanelCollapsed = shallowRef(false);
+const panelSizeTransitioning = shallowRef(false);
+const mobileActivePane = shallowRef<"messages" | "publish">("messages");
+
+const MIN_MESSAGE_LIST_WIDTH = 320;
+const MIN_PUBLISH_PANEL_WIDTH = 340;
+const COLLAPSED_PUBLISH_PANEL_SIZE = 48;
 const AUTO_COLLAPSE_DRAG_THRESHOLD = 48;
 const AUTO_EXPAND_DRAG_THRESHOLD = 32;
 const PANEL_SIZE_TRANSITION_DURATION = 160;
-const RESIZER_SIZE = 6;
+const RESIZER_SIZE = 1;
 
 let resizeStartPosition = 0;
 let resizeStartPublishSize = 0;
 let panelSizeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 
-const publishPanelStyle = computed<CSSProperties>(() => {
-  if (isHorizontal.value) {
-    const width = publishPanelCollapsed.value
-      ? COLLAPSED_PUBLISH_PANEL_SIZE
-      : publishPanelWidth.value;
-    return {
-      width: `${width}px`,
-      minWidth: `${publishPanelCollapsed.value ? width : MIN_PUBLISH_PANEL_WIDTH}px`,
-      height: "100%",
-      minHeight: "0",
-    };
-  }
+const effectivePublishPanelWidth = computed(() => {
+  const maxWidth = Math.max(
+    MIN_PUBLISH_PANEL_WIDTH,
+    containerWidth.value - MIN_MESSAGE_LIST_WIDTH - RESIZER_SIZE
+  );
+  return clamp(publishPanelWidth.value, MIN_PUBLISH_PANEL_WIDTH, maxWidth);
+});
 
-  const height = publishPanelCollapsed.value
+const publishPanelStyle = computed<CSSProperties>(() => {
+  const width = publishPanelCollapsed.value
     ? COLLAPSED_PUBLISH_PANEL_SIZE
-    : publishPanelHeight.value;
+    : effectivePublishPanelWidth.value;
   return {
-    width: "100%",
-    minWidth: "0",
-    height: `${height}px`,
-    minHeight: `${publishPanelCollapsed.value ? height : MIN_PUBLISH_PANEL_HEIGHT}px`,
+    width: `${width}px`,
+    minWidth: `${publishPanelCollapsed.value ? width : MIN_PUBLISH_PANEL_WIDTH}px`,
+    height: "100%",
+    minHeight: "0",
   };
 });
 
@@ -110,49 +147,18 @@ function clamp(value: number, min: number, max: number): number {
 
 function getMaxPublishPanelSize(): number {
   const container = mainContentRef.value;
-  if (!container) {
-    return isHorizontal.value ? publishPanelWidth.value : publishPanelHeight.value;
-  }
-
-  const styles = window.getComputedStyle(container);
-  const startPadding = parseFloat(
-    isHorizontal.value ? styles.paddingLeft || "0" : styles.paddingTop || "0"
-  );
-  const endPadding = parseFloat(
-    isHorizontal.value ? styles.paddingRight || "0" : styles.paddingBottom || "0"
-  );
-  const availableSize =
-    (isHorizontal.value ? container.clientWidth : container.clientHeight) -
-    startPadding -
-    endPadding;
-  const minimumPublishSize = isHorizontal.value
-    ? MIN_PUBLISH_PANEL_WIDTH
-    : MIN_PUBLISH_PANEL_HEIGHT;
-  const minimumMessageSize = isHorizontal.value
-    ? MIN_MESSAGE_LIST_WIDTH
-    : MIN_MESSAGE_LIST_HEIGHT;
-
+  const availableSize = container ? container.clientWidth : containerWidth.value;
   return Math.max(
-    minimumPublishSize,
-    availableSize - minimumMessageSize - RESIZER_SIZE
+    MIN_PUBLISH_PANEL_WIDTH,
+    availableSize - MIN_MESSAGE_LIST_WIDTH - RESIZER_SIZE
   );
 }
 
 function normalizePublishPanelSize(): void {
-  if (isHorizontal.value) {
-    publishPanelWidth.value = clamp(
-      publishPanelWidth.value,
-      MIN_PUBLISH_PANEL_WIDTH,
-      getMaxPublishPanelSize()
-    );
-    return;
+  const container = mainContentRef.value;
+  if (container && container.clientWidth > 0) {
+    containerWidth.value = container.clientWidth;
   }
-
-  publishPanelHeight.value = clamp(
-    publishPanelHeight.value,
-    MIN_PUBLISH_PANEL_HEIGHT,
-    getMaxPublishPanelSize()
-  );
 }
 
 function animatePanelSizeChange(): void {
@@ -168,37 +174,27 @@ function animatePanelSizeChange(): void {
 
 function handleResizeMove(event: MouseEvent): void {
   if (!isResizing.value) return;
-  const currentPosition = isHorizontal.value ? event.clientX : event.clientY;
-  const nextSize = resizeStartPublishSize - (currentPosition - resizeStartPosition);
-  const minimumPublishSize = isHorizontal.value
-    ? MIN_PUBLISH_PANEL_WIDTH
-    : MIN_PUBLISH_PANEL_HEIGHT;
+  const nextSize = resizeStartPublishSize - (event.clientX - resizeStartPosition);
 
   if (publishPanelCollapsed.value) {
-    if (nextSize < minimumPublishSize - AUTO_EXPAND_DRAG_THRESHOLD) {
+    if (nextSize < MIN_PUBLISH_PANEL_WIDTH - AUTO_EXPAND_DRAG_THRESHOLD) {
       return;
     }
     publishPanelCollapsed.value = false;
     animatePanelSizeChange();
   }
 
-  if (nextSize <= minimumPublishSize - AUTO_COLLAPSE_DRAG_THRESHOLD) {
+  if (nextSize <= MIN_PUBLISH_PANEL_WIDTH - AUTO_COLLAPSE_DRAG_THRESHOLD) {
     publishPanelCollapsed.value = true;
     animatePanelSizeChange();
     return;
   }
 
-  const normalizedSize = clamp(
+  publishPanelWidth.value = clamp(
     nextSize,
-    minimumPublishSize,
+    MIN_PUBLISH_PANEL_WIDTH,
     getMaxPublishPanelSize()
   );
-
-  if (isHorizontal.value) {
-    publishPanelWidth.value = normalizedSize;
-  } else {
-    publishPanelHeight.value = normalizedSize;
-  }
 }
 
 function stopResize(): void {
@@ -212,15 +208,32 @@ function stopResize(): void {
 
 function handleResizeStart(event: MouseEvent): void {
   event.preventDefault();
-  resizeStartPosition = isHorizontal.value ? event.clientX : event.clientY;
-  resizeStartPublishSize = isHorizontal.value
-    ? publishPanelWidth.value
-    : publishPanelHeight.value;
+  resizeStartPosition = event.clientX;
+  resizeStartPublishSize = publishPanelWidth.value;
   isResizing.value = true;
-  document.body.style.cursor = isHorizontal.value ? "col-resize" : "row-resize";
+  document.body.style.cursor = "col-resize";
   document.body.style.userSelect = "none";
   window.addEventListener("mousemove", handleResizeMove);
   window.addEventListener("mouseup", stopResize);
+}
+
+function handleResizerKeydown(event: KeyboardEvent): void {
+  const step = event.shiftKey ? 48 : 16;
+  if (event.key === "ArrowLeft") {
+    event.preventDefault();
+    publishPanelWidth.value = clamp(
+      publishPanelWidth.value + step,
+      MIN_PUBLISH_PANEL_WIDTH,
+      getMaxPublishPanelSize()
+    );
+  } else if (event.key === "ArrowRight") {
+    event.preventDefault();
+    publishPanelWidth.value = clamp(
+      publishPanelWidth.value - step,
+      MIN_PUBLISH_PANEL_WIDTH,
+      getMaxPublishPanelSize()
+    );
+  }
 }
 
 function handleTogglePublishPanel(): void {
@@ -229,38 +242,9 @@ function handleTogglePublishPanel(): void {
   publishPanelCollapsed.value = !publishPanelCollapsed.value;
 }
 
-const emit = defineEmits<{
-  saveTemplate: [data: SaveTemplateData]
-  openTemplates: []
-  scheduledPublish: []
-  'update:timedMessageRunning': [value: boolean]
-}>();
-
-function handleSaveTemplate(data: SaveTemplateData) {
-  emit('saveTemplate', data);
-}
-
-function handleOpenTemplates() {
-  emit('openTemplates');
-}
-
-function handleScheduledPublish() {
-  emit('scheduledPublish');
-}
-
-function handleTimedMessageRunningChange(value: boolean) {
-  emit('update:timedMessageRunning', value);
-}
-
 onMounted(() => {
   normalizePublishPanelSize();
   window.addEventListener("resize", normalizePublishPanelSize);
-});
-
-watch(contentLayout, async () => {
-  stopResize();
-  await nextTick();
-  normalizePublishPanelSize();
 });
 
 onBeforeUnmount(() => {
@@ -275,107 +259,121 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .main-content {
   display: flex;
+  flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: var(--card-bg);
+  background-color: var(--card-bg);
+}
 
-  :deep(.app-card) {
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-  }
+.mobile-pane-tabs {
+  display: none;
+  flex-shrink: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px 12px;
+  background-color: var(--app-bg-color);
+  border-bottom: 1px solid var(--app-border-color);
+}
 
-  :deep(.panel-header) {
-    background: var(--sidebar-bg);
-  }
+.mobile-pane-tab {
+  height: 28px;
+  border-radius: var(--app-control-radius);
+  border: 1px solid var(--app-border-color);
+  background-color: var(--card-bg);
+  color: var(--app-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 
-  :deep(.panel-title) {
-    font-size: 14px;
-    font-weight: 600;
+  &.active {
+    background-color: var(--primary-color);
+    border-color: var(--primary-color);
+    color: var(--primary-button-text);
   }
 }
 
-.main-content.is-horizontal {
+.workspace-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
   flex-direction: row;
-}
-
-.main-content.is-vertical {
-  flex-direction: column;
+  overflow: hidden;
 }
 
 .message-list {
   flex: 1;
-  min-width: 0;
+  min-width: 320px;
   min-height: 0;
 }
 
-.is-horizontal .message-list {
-  min-width: 280px;
-}
-
-.is-vertical .message-list {
-  min-height: 120px;
-}
-
 .panel-resizer {
-  background: var(--sidebar-bg);
-  flex-shrink: 0;
   position: relative;
-  transition: background-color 0.2s ease;
+  width: 7px;
+  margin: 0 -3px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  z-index: 4;
+  background-color: transparent;
 
   &::before {
     content: "";
     position: absolute;
-    left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    border-radius: 999px;
-    background-color: var(--app-border-color);
-  }
-
-  &:hover {
-    background-color: var(--primary-light);
-  }
-
-  &:hover::before {
-    background-color: var(--primary-color);
-  }
-}
-
-.is-horizontal .panel-resizer {
-  width: 6px;
-  cursor: col-resize;
-
-  &::before {
+    left: 3px;
+    top: 0;
+    bottom: 0;
     width: 1px;
-    height: 100%;
+    background-color: var(--app-border-color);
+    transition: background-color 150ms ease, width 150ms ease;
   }
-}
 
-.is-vertical .panel-resizer {
-  height: 6px;
-  cursor: row-resize;
-
-  &::before {
-    width: 100%;
-    height: 1px;
+  &:hover::before,
+  &:focus-visible::before,
+  .main-content.resizing &::before {
+    width: 2px;
+    left: 2.5px;
+    background-color: var(--primary-color);
   }
 }
 
 .publish-panel {
   flex-shrink: 0;
-  will-change: width, height;
+  will-change: width;
 }
 
 .main-content.panel-size-transitioning .publish-panel {
   transition:
     width 160ms cubic-bezier(0.2, 0, 0, 1),
-    height 160ms cubic-bezier(0.2, 0, 0, 1),
-    min-width 160ms cubic-bezier(0.2, 0, 0, 1),
-    min-height 160ms cubic-bezier(0.2, 0, 0, 1);
+    min-width 160ms cubic-bezier(0.2, 0, 0, 1);
 }
 
-.main-content.resizing .panel-resizer {
-  background-color: var(--sidebar-hover);
+@media (max-width: 768px) {
+  .mobile-pane-tabs {
+    display: grid;
+  }
+
+  .message-list {
+    min-width: 0;
+  }
+
+  .panel-resizer {
+    display: none;
+  }
+
+  .publish-panel {
+    display: none;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .main-content.is-mobile-publish {
+    .message-list {
+      display: none;
+    }
+
+    .publish-panel {
+      display: block;
+    }
+  }
 }
 </style>

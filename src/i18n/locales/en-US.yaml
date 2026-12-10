@@ -9,7 +9,9 @@ common:
   edit: Edit
   copy: Copy
   close: Close
-  loading: Loading...
+  yes: Yes
+  no: No
+  loading: Loading…
   success: Success
   error: Error
   warning: Warning
@@ -20,6 +22,10 @@ header:
   disconnect: Disconnect
   connecting: Connecting
   settings: Settings
+  noServerTitle: Ready to debug MQTT
+  noServerHint: Add a broker connection to subscribe to topics and exchange messages
+  selectServerTitle: Select a broker to start debugging
+  selectServerHint: Choose a server from the sidebar to inspect subscriptions and connect
   connectionError:
     connectionLost: "Connection lost: {details}"
     connectFailed: "Connection attempt failed: {details}"
@@ -27,7 +33,7 @@ header:
     unknown: "Connection error: {details}"
   status:
     connected: Connected
-    connecting: Connecting...
+    connecting: Connecting…
     reconnecting: Reconnecting · attempt {attempt}
     retryingIn: Retry in {seconds}s
     disconnected: Disconnected
@@ -40,6 +46,7 @@ sidebar:
   addGroup: Add Group
   ungrouped: Ungrouped
   noServer: No Server
+  noServerGuide: Click + above to add a broker
   subscription: Subscriptions
   subscribe: Subscribe
   addSubscription: Add Subscription
@@ -67,6 +74,13 @@ sidebar:
     light: Light Mode
     dark: Dark Mode
     auto: Follow System
+  tools:
+    navLabel: Workspace tools
+    selectServerFirst: Add and select a broker connection first
+    templates: Templates
+    scripts: Scripts
+    env: Env
+    settings: Settings
   update:
     newVersionFound: New Version Found
     confirmDownload: "New version {version} is available. Install it and restart now?"
@@ -211,8 +225,11 @@ publish:
   send: Send
   clear: Clear
   saveTemplate: Save Template
-  scheduledPublish: Scheduled Publish
-  timedMessage: Timed Message
+  loadTemplate: Load Template
+  scheduledPublish: Batch Send
+  scheduledPublishHint: Run a timed batch sequence of saved command templates
+  timedMessage: Repeat Send
+  timedMessageHint: Repeatedly send the current draft at a fixed interval
   openScripts: Script Manager
   openTemplates: Templates
   payloadType: Format
@@ -222,6 +239,27 @@ publish:
   type: Type
   collapsePanel: Collapse publish panel
   expandPanel: Expand publish panel
+  noServerHint: Add a broker connection first to publish messages
+  selectServerHint: Select a broker in the sidebar first to publish messages
+  disconnectedHint: Connect to the active broker above before sending
+
+onboarding:
+  selectServerTitle: Select a broker to begin
+  selectServerDesc: Pick any saved broker from the sidebar to view subscriptions, connect, and inspect live traffic
+  welcomeTitle: Start debugging MQTT in 3 steps
+  welcomeDesc: Connect a broker, subscribe to topics, and inspect live traffic
+  step1Title: Add Broker
+  step1Desc: Configure host, port, and MQTT version
+  step2Title: Connect
+  step2Desc: Click Connect in the top bar to open a session
+  step3Title: Subscribe & Publish
+  step3Desc: Subscribe to topics or open Publish to send a test payload
+  disconnectedTitle: Not connected to broker
+  disconnectedDesc: Connect now to receive live messages and publish payloads
+  connectedEmptyTitle: Connected — waiting for traffic
+  connectedEmptyDesc: Add a topic subscription in the sidebar or send a test message from Publish
+  quickConnect: Connect Now
+  addSubscription: Add Subscription
 
 messages:
   title: Messages
@@ -234,8 +272,10 @@ messages:
   copyPayload: Copy
   copyToPublish: Copy to Publish
   payloadSize: Payload Size
+  time: Time
   search:
-    placeholder: Search messages...
+    placeholder: Search messages…
+    options: Search options
     matchCase: Match case
     wholeWord: Match whole word
     useRegex: Use regular expression
@@ -278,7 +318,7 @@ template:
   deleteTitle: Delete Template
   allCategories: All
   uncategorized: Uncategorized
-  searchPlaceholder: Search templates...
+  searchPlaceholder: Search templates…
   saveSuccess: Template saved
   loadSuccess: Loaded
   deleteSuccess: Template deleted
@@ -342,7 +382,7 @@ script:
     getAll: Get all environment variables as array
 
 timedMessage:
-  title: Timed Message
+  title: Repeat Send
   frequency: Frequency
   frequencyUnit: seconds
   frequencyPlaceholder: Enter frequency
@@ -350,11 +390,11 @@ timedMessage:
   frequencyMax: Frequency must not exceed 3600s
   start: Start
   stop: Stop
-  running: Sending...
+  running: Repeating…
   runningWithCount: "Sent {count} messages"
 
 scheduled:
-  title: Scheduled Publish
+  title: Batch Send
   selectTemplate: Command List
   noTemplateSelected: Please select commands to publish
   mode: Send Configuration
@@ -367,7 +407,7 @@ scheduled:
   cronHelp: "Example: */5 * * * * (every 5 minutes)"
   executeTime: Execute Time
   selectTime: Select Time
-  start: Start Publish
+  start: Start Batch
   stop: Stop
   running: Running
   nextExecution: Next Execution
@@ -392,6 +432,10 @@ scheduled:
 server:
   addTitle: Add Server
   editTitle: Edit Server
+  tabs:
+    basic: Connection
+    auth: Auth
+    advanced: Advanced & TLS
   name: Name
   namePlaceholder: "e.g., Local Test Server"
   group: Group

@@ -1,7 +1,7 @@
 <template>
   <div class="publish-panel-wrapper">
     <div
-      class="publish-panel app-card"
+      class="publish-panel"
       :class="[
         `is-${props.layout}`,
         { 'is-collapsed': props.collapsed },
@@ -9,37 +9,40 @@
     >
       <div class="panel-header">
         <span class="panel-title">
-          <el-icon><Promotion /></el-icon>
+          <el-icon aria-hidden="true"><Promotion /></el-icon>
           <span class="panel-title-label">{{ $t('publish.title') }}</span>
         </span>
         <div class="panel-header-actions">
-          <div v-if="!props.collapsed" class="header-actions">
-            <div class="publish-option format-option">
-              <el-select v-model="payloadFormat">
-                <el-option
-                  v-for="opt in formatOptions"
-                  :key="opt.value"
-                  :label="opt.label"
-                  :value="opt.value"
-                />
-              </el-select>
-            </div>
-            <div class="publish-option qos-option">
-              <el-select v-model="publishData.qos">
-                <el-option :value="0" label="QoS 0" />
-                <el-option :value="1" label="QoS 1" />
-                <el-option :value="2" label="QoS 2" />
-              </el-select>
-            </div>
-            <div class="retain-option">
-              <el-checkbox v-model="publishData.retain">Retain</el-checkbox>
-            </div>
-          </div>
+          <template v-if="!props.collapsed">
+            <el-tooltip :content="$t('publish.openTemplates')" placement="top">
+              <el-button
+                size="small"
+                class="panel-header-chip"
+                :icon="FolderOpened"
+                :aria-label="$t('publish.openTemplates')"
+                @click="handleOpenTemplates"
+              >
+                {{ $t('sidebar.tools.templates') }}
+              </el-button>
+            </el-tooltip>
+            <el-tooltip :content="$t('publish.saveTemplate')" placement="top">
+              <el-button
+                size="small"
+                class="panel-header-chip"
+                :icon="Star"
+                :aria-label="$t('publish.saveTemplate')"
+                @click="handleSaveTemplate"
+              >
+                {{ $t('common.save') }}
+              </el-button>
+            </el-tooltip>
+          </template>
           <el-tooltip
             :content="props.collapsed ? $t('publish.expandPanel') : $t('publish.collapsePanel')"
             placement="top"
           >
             <el-button
+              size="small"
               text
               class="collapse-button"
               :icon="collapseIcon"
@@ -52,17 +55,132 @@
       </div>
 
       <div v-if="!props.collapsed" class="publish-form">
-        <div class="topic-row">
-          <div class="topic-input">
-            <el-input
-              v-model="publishData.topic"
-              :placeholder="$t('publish.topicPlaceholder')"
-              size="default"
+        <!-- Topic 字段 -->
+        <div class="form-block">
+          <label class="field-label" for="publish-topic-input">{{ $t('publish.topic') }}</label>
+          <el-input
+            id="publish-topic-input"
+            v-model="publishData.topic"
+            class="topic-input"
+            spellcheck="false"
+            autocomplete="off"
+            :placeholder="$t('publish.topicPlaceholder')"
+          />
+        </div>
+
+        <!-- 格式、QoS、Retain 一步直达分段控件行 -->
+        <div class="header-actions publish-options-bar">
+          <el-radio-group
+            v-model="payloadFormat"
+            size="small"
+            class="segmented-strip"
+            :aria-label="$t('publish.payloadType')"
+          >
+            <el-radio-button
+              v-for="opt in formatOptions"
+              :key="opt.value"
+              :value="opt.value"
             >
-              <template #prefix>
-                <span class="topic-prefix">Topic</span>
-              </template>
-            </el-input>
+              {{ opt.label }}
+            </el-radio-button>
+          </el-radio-group>
+
+          <div class="qos-retain-group">
+            <el-radio-group
+              v-model="publishData.qos"
+              size="small"
+              class="segmented-strip"
+              :aria-label="$t('publish.qos')"
+            >
+              <el-radio-button :value="0">Q0</el-radio-button>
+              <el-radio-button :value="1">Q1</el-radio-button>
+              <el-radio-button :value="2">Q2</el-radio-button>
+            </el-radio-group>
+
+            <el-checkbox v-model="publishData.retain" class="retain-checkbox">
+              {{ $t('publish.retain') }}
+            </el-checkbox>
+          </div>
+        </div>
+
+        <!-- Payload 编辑器 -->
+        <div class="form-block form-block--payload">
+          <div class="field-label-row">
+            <label class="field-label" for="publish-payload-input">{{ $t('publish.payload') }}</label>
+            <el-tooltip
+              v-if="payloadFormat === 'json'"
+              :content="$t('publish.formatJson')"
+              placement="top"
+            >
+              <el-button
+                size="small"
+                text
+                class="payload-format-button"
+                :icon="MagicStick"
+                :aria-label="$t('publish.formatJson')"
+                @click="formatJsonPayload"
+              >
+                {{ $t('publish.formatJson') }}
+              </el-button>
+            </el-tooltip>
+          </div>
+          <div class="payload-input-wrapper">
+            <el-input
+              id="publish-payload-input"
+              v-model="publishData.payload"
+              type="textarea"
+              spellcheck="false"
+              :placeholder="payloadPlaceholder"
+              resize="none"
+              class="payload-input"
+            />
+          </div>
+        </div>
+
+        <!-- 无服务器 / 未选中 / 未连接精准提示 -->
+        <div v-if="!isConnected" class="disconnected-banner" role="status">
+          <el-icon aria-hidden="true"><InfoFilled /></el-icon>
+          <span>
+            {{
+              hasActiveServer
+                ? $t('publish.disconnectedHint')
+                : hasServers
+                  ? $t('publish.selectServerHint')
+                  : $t('publish.noServerHint')
+            }}
+          </span>
+        </div>
+
+        <!-- 底部动作栏 -->
+        <div class="action-row-bottom">
+          <div class="secondary-send-actions">
+            <el-tooltip :content="$t('publish.timedMessageHint')" placement="top">
+              <el-button
+                size="small"
+                text
+                class="btn-timed-message"
+                :icon="props.timedMessageRunning ? Loading : Refresh"
+                :type="props.timedMessageRunning ? 'danger' : 'default'"
+                :class="{ 'is-running': props.timedMessageRunning }"
+                @click="handleTimedMessage"
+              >
+                {{ props.timedMessageRunning ? $t('timedMessage.stop') : $t('publish.timedMessage') }}
+              </el-button>
+            </el-tooltip>
+
+            <el-tooltip :content="$t('publish.scheduledPublishHint')" placement="top">
+              <el-button
+                size="small"
+                text
+                class="btn-scheduled-publish"
+                :icon="props.scheduledPublishRunning ? Loading : Tickets"
+                :type="props.scheduledPublishRunning ? 'primary' : 'default'"
+                :class="{ 'is-running': props.scheduledPublishRunning }"
+                @click="handleScheduledPublish"
+              >
+                {{ props.scheduledPublishRunning ? $t('scheduled.running') : $t('publish.scheduledPublish') }}
+              </el-button>
+            </el-tooltip>
           </div>
 
           <el-button
@@ -76,71 +194,6 @@
             {{ $t('publish.send') }}
           </el-button>
         </div>
-
-        <div
-          class="payload-input-wrapper"
-          :class="{ 'has-format-action': payloadFormat === 'json' }"
-        >
-          <el-input
-            v-model="publishData.payload"
-            type="textarea"
-            :placeholder="payloadPlaceholder"
-            resize="none"
-            class="payload-input"
-          />
-          <el-tooltip
-            v-if="payloadFormat === 'json'"
-            :content="$t('publish.formatJson')"
-            placement="top"
-          >
-            <el-button
-              text
-              class="payload-format-button"
-              :icon="MagicStick"
-              :aria-label="$t('publish.formatJson')"
-              @click="formatJsonPayload"
-            />
-          </el-tooltip>
-        </div>
-
-        <div class="action-row-bottom">
-          <el-button
-            text
-            class="btn-timed-message"
-            :icon="props.timedMessageRunning ? Loading : Timer"
-            :type="props.timedMessageRunning ? 'danger' : 'default'"
-            :class="{ 'is-running': props.timedMessageRunning }"
-            @click="handleTimedMessage"
-          >
-            {{ props.timedMessageRunning ? $t('timedMessage.stop') : $t('publish.timedMessage') }}
-          </el-button>
-          <el-button
-            text
-            class="btn-scheduled-publish"
-            :icon="props.scheduledPublishRunning ? Loading : Timer"
-            :type="props.scheduledPublishRunning ? 'primary' : 'default'"
-            :class="{ 'is-running': props.scheduledPublishRunning }"
-            @click="handleScheduledPublish"
-          >
-            {{ props.scheduledPublishRunning ? $t('scheduled.running') : $t('publish.scheduledPublish') }}
-          </el-button>
-          <el-tooltip :content="$t('publish.openTemplates')" placement="top">
-            <el-button
-              class="icon-action"
-              :icon="FolderOpened"
-              :aria-label="$t('publish.openTemplates')"
-              @click="handleOpenTemplates"
-            />
-          </el-tooltip>
-          <el-tooltip :content="$t('publish.saveTemplate')" placement="top">
-            <el-button
-              class="icon-action"
-              :icon="Star"
-              :aria-label="$t('publish.saveTemplate')"
-              @click="handleSaveTemplate"
-            />
-          </el-tooltip>
-        </div>
       </div>
     </div>
 
@@ -152,24 +205,24 @@
       :close-on-click-modal="false"
       :append-to-body="false"
     >
-    <el-form label-width="100px">
-      <el-form-item :label="$t('timedMessage.frequency')">
-        <el-input-number
-          v-model="timedMessageInterval"
-          :min="0.1"
-          :max="3600"
-          :step="0.1"
-          :precision="1"
-          style="width: 140px"
-        />
-        <span class="unit">{{ $t('timedMessage.frequencyUnit') }}</span>
-      </el-form-item>
-    </el-form>
-    <template #footer>
-      <el-button @click="timedMessageDialogVisible = false">{{ $t('common.cancel') }}</el-button>
-      <el-button type="primary" @click="startTimedMessage">{{ $t('timedMessage.start') }}</el-button>
-    </template>
-  </el-dialog>
+      <el-form label-width="100px">
+        <el-form-item :label="$t('timedMessage.frequency')">
+          <el-input-number
+            v-model="timedMessageInterval"
+            :min="0.1"
+            :max="3600"
+            :step="0.1"
+            :precision="1"
+            style="width: 140px"
+          />
+          <span class="unit">{{ $t('timedMessage.frequencyUnit') }}</span>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="timedMessageDialogVisible = false">{{ $t('common.cancel') }}</el-button>
+        <el-button type="primary" @click="startTimedMessage">{{ $t('timedMessage.start') }}</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -184,9 +237,11 @@ import {
   Promotion,
   Star,
   FolderOpened,
-  Timer,
+  Refresh,
+  Tickets,
   Loading,
   MagicStick,
+  InfoFilled,
 } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
 import { useServerStore } from "@/stores/server";
@@ -231,7 +286,6 @@ const { publish } = usePublishPipeline();
 
 const publishing = ref(false);
 
-// ===== 定时消息状态 =====
 const timedMessageDialogVisible = ref(false);
 const timedMessageInterval = ref(1);
 const timedMessageCount = ref(0);
@@ -239,14 +293,13 @@ let timedMessageTimer: ReturnType<typeof setTimeout> | null = null;
 let timedMessageActive = false;
 
 const emit = defineEmits<{
-  saveTemplate: [data: { topic: string; payload: string; qos: number; retain: boolean; payloadType: PayloadFormat }]
-  openTemplates: []
-  scheduledPublish: []
-  toggleCollapse: []
-  'update:timedMessageRunning': [value: boolean]
+  saveTemplate: [data: { topic: string; payload: string; qos: number; retain: boolean; payloadType: PayloadFormat }];
+  openTemplates: [];
+  scheduledPublish: [];
+  toggleCollapse: [];
+  "update:timedMessageRunning": [value: boolean];
 }>();
 
-// 监听复制到发布的消息
 watch(
   () => appStore.copyToPublishData,
   (data) => {
@@ -256,11 +309,9 @@ watch(
       publishData.qos = data.qos;
       publishData.retain = data.retain;
 
-      // 设置格式类型
       if (data.payloadType) {
         payloadFormat.value = data.payloadType;
       } else if (data.payload.trim()) {
-        // 自动检测格式
         try {
           JSON.parse(data.payload.trim());
           payloadFormat.value = "json";
@@ -269,7 +320,6 @@ watch(
         }
       }
 
-      // 清除复制数据
       appStore.clearCopyToPublish();
     }
   }
@@ -283,7 +333,10 @@ const publishData = reactive({
 });
 
 const payloadFormat = ref<PayloadFormat>("json");
-useUpdateDraft('publish', () => ({ ...publishData, format: payloadFormat.value }), () => true);
+useUpdateDraft("publish", () => ({ ...publishData, format: payloadFormat.value }), () => true);
+
+const hasActiveServer = computed(() => Boolean(serverStore.activeServerId));
+const hasServers = computed(() => Array.isArray(serverStore.servers) && serverStore.servers.length > 0);
 
 const isConnected = computed(() => {
   const serverId = serverStore.activeServerId;
@@ -291,7 +344,6 @@ const isConnected = computed(() => {
   return mqttStore.getConnectionStatus(serverId) === "connected";
 });
 
-// 监听连接状态变化，断开时自动停止定时消息
 watch(
   isConnected,
   (connected) => {
@@ -302,7 +354,7 @@ watch(
 );
 
 const payloadPlaceholder = computed(() => {
-  return t('publish.payloadPlaceholder');
+  return t("publish.payloadPlaceholder");
 });
 
 function formatJsonPayload() {
@@ -330,49 +382,43 @@ function validatePayload(): boolean {
   }
 }
 
-// 打开模板管理
 const handleOpenTemplates = () => {
   emit("openTemplates");
 };
 
-// 打开定时发布
 const handleScheduledPublish = () => {
   emit("scheduledPublish");
 };
 
-// 定时消息按钮点击
 const handleTimedMessage = () => {
   if (props.timedMessageRunning) {
     stopTimedMessage();
   } else {
-    // 先验证基本条件
     const topicValidation = validatePublishTopic(publishData.topic);
     if (!topicValidation.valid) {
-      ElMessage.warning(topicValidation.error || t('errors.inputTopic'));
+      ElMessage.warning(topicValidation.error || t("errors.inputTopic"));
       return;
     }
     const serverId = serverStore.activeServerId;
     if (!serverId) {
-      ElMessage.warning(t('errors.selectServer'));
+      ElMessage.warning(t("errors.selectServer"));
       return;
     }
     if (!isConnected.value) {
-      ElMessage.warning(t('errors.connectFailed'));
+      ElMessage.warning(t("errors.connectFailed"));
       return;
     }
     timedMessageDialogVisible.value = true;
   }
 };
 
-// 开始定时消息
 const startTimedMessage = () => {
-  // 验证频率
   if (timedMessageInterval.value < 0.1) {
-    ElMessage.warning(t('timedMessage.frequencyMin'));
+    ElMessage.warning(t("timedMessage.frequencyMin"));
     return;
   }
   if (timedMessageInterval.value > 3600) {
-    ElMessage.warning(t('timedMessage.frequencyMax'));
+    ElMessage.warning(t("timedMessage.frequencyMax"));
     return;
   }
 
@@ -381,7 +427,7 @@ const startTimedMessage = () => {
   timedMessageDialogVisible.value = false;
   timedMessageCount.value = 0;
   timedMessageActive = true;
-  emit('update:timedMessageRunning', true);
+  emit("update:timedMessageRunning", true);
 
   void runTimedMessageCycle();
 };
@@ -397,18 +443,16 @@ async function runTimedMessageCycle() {
   }, intervalMs);
 }
 
-// 停止定时消息
 const stopTimedMessage = () => {
   timedMessageActive = false;
   if (timedMessageTimer) {
     clearTimeout(timedMessageTimer);
     timedMessageTimer = null;
   }
-  emit('update:timedMessageRunning', false);
-  ElMessage.info(t('timedMessage.stop'));
+  emit("update:timedMessageRunning", false);
+  ElMessage.info(t("timedMessage.stop"));
 };
 
-// 发送一条定时消息（不含 loading 状态）
 const sendOneTimedMessage = async () => {
   const serverId = serverStore.activeServerId;
   if (!serverId || !isConnected.value) {
@@ -421,22 +465,20 @@ const sendOneTimedMessage = async () => {
     if (result.success) {
       timedMessageCount.value++;
     } else {
-      console.error('Timed message failed:', result.error);
+      console.error("Timed message failed:", result.error);
     }
   } catch (error: any) {
-    // 记录日志，继续下一次发送
-    console.error('Timed message failed:', error);
+    console.error("Timed message failed:", error);
   }
 };
 
-// 核心发布逻辑（不含 loading 状态和消息提示）
 async function doPublishCore() {
   const serverId = serverStore.activeServerId;
   if (!serverId) {
-    throw new Error(t('errors.selectServer'));
+    throw new Error(t("errors.selectServer"));
   }
 
-  const result = await publish({
+  return await publish({
     serverId,
     topic: publishData.topic,
     payload: publishData.payload,
@@ -444,12 +486,11 @@ async function doPublishCore() {
     retain: publishData.retain,
     format: payloadFormat.value,
   });
-  return result;
 }
 
 const handleSaveTemplate = () => {
   if (!publishData.topic.trim()) {
-    ElMessage.warning(t('errors.inputTopic'));
+    ElMessage.warning(t("errors.inputTopic"));
     return;
   }
   emit("saveTemplate", {
@@ -462,16 +503,15 @@ const handleSaveTemplate = () => {
 };
 
 const handlePublish = async () => {
-  // 验证 Topic
   const topicValidation = validatePublishTopic(publishData.topic);
   if (!topicValidation.valid) {
-    ElMessage.warning(topicValidation.error || t('errors.inputTopic'));
+    ElMessage.warning(topicValidation.error || t("errors.inputTopic"));
     return;
   }
 
   const serverId = serverStore.activeServerId;
   if (!serverId) {
-    ElMessage.warning(t('errors.selectServer'));
+    ElMessage.warning(t("errors.selectServer"));
     return;
   }
 
@@ -483,13 +523,13 @@ const handlePublish = async () => {
     const result = await doPublishCore();
     if (!result.success) {
       if (result.scriptError) {
-        ElMessage.error(`${t('script.testError')}: ${result.scriptError}`);
+        ElMessage.error(`${t("script.testError")}: ${result.scriptError}`);
       } else {
         handleMqttError(result.error || "", false, { ...errorContext, topic: result.topic });
       }
       return;
     }
-    ElMessage.success(t('success.published'));
+    ElMessage.success(t("success.published"));
   } catch (error: any) {
     handleMqttError(error?.message || String(error), false, errorContext);
   } finally {
@@ -512,6 +552,7 @@ const handlePublish = async () => {
   height: 100%;
   min-height: 0;
   overflow: hidden;
+  background-color: var(--card-bg);
   container-type: inline-size;
 }
 
@@ -519,10 +560,12 @@ const handlePublish = async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 16px;
-  min-height: 52px;
-  padding: 10px 16px;
+  gap: 8px;
+  min-height: var(--panel-header-height);
+  padding: 6px 14px;
+  background-color: var(--app-bg-color);
   border-bottom: 1px solid var(--app-border-color);
+  flex-shrink: 0;
 }
 
 .panel-title {
@@ -530,7 +573,7 @@ const handlePublish = async () => {
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
-  font-size: 16px;
+  font-size: var(--font-size-base);
   font-weight: 700;
   color: var(--app-text-color);
 
@@ -542,80 +585,31 @@ const handlePublish = async () => {
 .panel-header-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 0;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
-.header-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  min-width: 0;
-}
+.panel-header-chip {
+  margin-left: 0 !important;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  font-size: var(--font-size-xs);
+  color: var(--app-text-secondary);
 
-.publish-option,
-.retain-option {
-  height: 32px;
-  border: 1px solid var(--app-border-color);
-  border-radius: 6px;
-  background-color: var(--card-bg);
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.publish-option {
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-
-  &:focus-within {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px var(--primary-light);
-  }
-
-  :deep(.el-select) {
-    height: 100%;
-  }
-
-  :deep(.el-select__wrapper) {
-    min-height: 30px;
-    padding-left: 6px;
-    border-radius: 0;
-    box-shadow: none !important;
-    background-color: transparent;
-  }
-}
-
-.format-option {
-  width: 112px;
-}
-
-.qos-option {
-  width: 120px;
-}
-
-.retain-option {
-  display: flex;
-  align-items: center;
-  min-width: 96px;
-  padding: 0 12px;
-
-  :deep(.el-checkbox) {
-    height: 100%;
-    margin-right: 0;
-  }
-
-  :deep(.el-checkbox__label) {
+  &:hover {
     color: var(--app-text-color);
   }
 }
 
 .collapse-button {
-  width: 32px;
-  height: 32px;
-  margin-left: 0;
+  margin-left: 0 !important;
   color: var(--app-text-secondary);
+  flex-shrink: 0;
+
+  &:hover {
+    color: var(--app-text-color);
+  }
 }
 
 .publish-panel.is-collapsed .panel-header {
@@ -629,117 +623,127 @@ const handlePublish = async () => {
   width: 100%;
   height: 100%;
   min-height: 0;
-  padding: 10px;
+  padding: 10px 8px;
 }
 
 .publish-panel.is-horizontal.is-collapsed .panel-title {
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
 }
 
 .publish-panel.is-horizontal.is-collapsed .panel-title-label {
   display: none;
 }
 
-.publish-panel.is-horizontal.is-collapsed .panel-header-actions {
-  width: auto;
-}
-
 .publish-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 10px 16px 12px;
+  gap: 12px;
+  padding: 14px 16px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
 }
 
-.topic-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 8px;
-}
+.form-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 
-.topic-input {
-  min-width: 0;
-
-  :deep(.el-input__wrapper) {
-    min-height: 32px;
-    border-radius: 6px;
+  &--payload {
+    flex: 1;
+    min-height: 120px;
   }
 }
 
-.topic-prefix {
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.field-label {
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--app-text-secondary);
+}
+
+.topic-input :deep(.el-input__inner) {
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
+}
+
+.publish-options-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.qos-retain-group {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  color: var(--primary-color);
-  font-weight: 600;
+  gap: 10px;
+  flex-wrap: wrap;
+}
 
-  &::after {
-    width: 1px;
-    height: 16px;
-    background-color: var(--app-border-color);
-    content: "";
+.segmented-strip {
+  display: inline-flex;
+  gap: 0;
+  border: 1px solid var(--app-border-color);
+  border-radius: var(--app-control-radius);
+  overflow: hidden;
+  background-color: var(--surface-subtle);
+
+  :deep(.el-radio-button__inner) {
+    height: 26px;
+    min-height: 26px;
+    padding: 0 9px;
+    border: 0 !important;
+    border-right: 1px solid var(--app-border-color) !important;
+    border-radius: 0 !important;
+    background-color: transparent;
+    font-size: var(--font-size-xs);
+    font-family: var(--app-font-mono);
+    font-weight: 600;
   }
+
+  :deep(.el-radio-button:last-child .el-radio-button__inner) {
+    border-right: 0 !important;
+  }
+
+  :deep(.el-radio-button.is-active .el-radio-button__inner) {
+    background-color: var(--primary-fill, var(--primary-color));
+    color: var(--primary-button-text);
+  }
+}
+
+.retain-checkbox {
+  margin-left: 0;
+
+  :deep(.el-checkbox__label) {
+    font-size: var(--font-size-sm);
+    color: var(--app-text-color);
+  }
+}
+
+.payload-format-button {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: var(--font-size-xs);
+  color: var(--primary-color);
 }
 
 .payload-input-wrapper {
   position: relative;
   flex: 1;
-  min-height: 72px;
-}
-
-.payload-format-button {
-  position: absolute;
-  z-index: 2;
-  top: 6px;
-  right: 6px;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  min-height: 28px;
-  margin: 0;
-  padding: 0;
-  border-radius: 5px;
-  color: var(--app-text-secondary);
-  background-color: var(--card-bg);
-
-  &:hover,
-  &:focus-visible {
-    color: var(--primary-color);
-    background-color: var(--primary-light);
-  }
-}
-
-.action-row-bottom {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding-top: 6px;
-  border-top: 1px solid var(--app-border-color);
-
-  .el-button {
-    height: 32px;
-    margin-left: 0;
-    border-radius: 6px;
-  }
-
-  .el-button.is-text {
-    padding-inline: 6px;
-  }
-}
-
-.icon-action {
-  width: 32px;
-  padding: 0;
-}
-
-.send-button {
-  min-width: 80px;
+  min-height: 96px;
 }
 
 .payload-input {
@@ -749,15 +753,60 @@ const handlePublish = async () => {
 .payload-input :deep(.el-textarea),
 .payload-input :deep(.el-textarea__inner) {
   height: 100%;
-  min-height: 72px;
+  min-height: 96px;
   padding: 10px 12px;
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
   line-height: 1.6;
-  border-radius: 6px;
+  background-color: var(--surface-subtle);
 }
 
-.payload-input-wrapper.has-format-action .payload-input :deep(.el-textarea__inner) {
-  padding-right: 44px;
+.disconnected-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: var(--app-control-radius);
+  background-color: var(--status-connecting-bg);
+  border: 1px solid var(--status-connecting-border);
+  color: var(--status-connecting);
+  font-size: var(--font-size-sm);
+  line-height: 1.4;
+
+  .el-icon {
+    flex-shrink: 0;
+  }
+}
+
+.action-row-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: nowrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border-color);
+}
+
+.secondary-send-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-shrink: 1;
+
+  .el-button {
+    margin-left: 0 !important;
+    padding: 0 6px;
+    font-size: var(--font-size-xs);
+    color: var(--app-text-secondary);
+    white-space: nowrap;
+  }
+}
+
+.send-button {
+  min-width: 82px;
+  flex-shrink: 0;
 }
 
 .is-running {
@@ -767,49 +816,24 @@ const handlePublish = async () => {
 }
 
 @keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .unit {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--app-text-secondary);
 }
 
-@container (max-width: 600px) {
-  .publish-panel:not(.is-collapsed) .panel-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
+@container (max-width: 350px) {
+  .panel-header-chip :deep(span),
+  .secondary-send-actions :deep(.el-button > span) {
+    display: none;
   }
-
-  .publish-panel:not(.is-collapsed) .header-actions {
-    width: 100%;
-  }
-
-  .publish-panel:not(.is-collapsed) .panel-header-actions {
-    width: 100%;
-  }
-
-  .publish-option,
-  .retain-option {
-    flex: 1;
-    min-width: 0;
-  }
-
-}
-
-@container (max-width: 380px) {
-  .publish-panel:not(.is-collapsed) .header-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    flex: 1;
-  }
-
-  .publish-panel:not(.is-collapsed) .retain-option {
-    grid-column: 1 / -1;
-  }
-
 }
 </style>

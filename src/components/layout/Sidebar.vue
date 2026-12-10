@@ -1,43 +1,63 @@
 <template>
-  <div class="sidebar">
-    <!-- Logo 区域 -->
+  <aside class="sidebar">
+    <!-- 顶部品牌与主题切换 -->
     <div class="sidebar-header">
       <div class="logo">
-        <div class="logo-icon">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
-          </svg>
-        </div>
+        <span class="logo-bar" aria-hidden="true" />
         <span class="logo-text">MQTT Client</span>
-        <span 
-          class="version-tag" 
+        <button
+          type="button"
+          class="version-tag tabular-nums"
           :class="{ 'has-update': updater.info?.hasUpdate }"
           @click="handleVersionClick"
         >
           v{{ appVersion }}
-          <span v-if="updater.info?.hasUpdate" class="update-dot" />
-        </span>
+          <span v-if="updater.info?.hasUpdate" class="update-dot" aria-hidden="true" />
+        </button>
       </div>
+      <el-tooltip :content="themeLabel" placement="bottom">
+        <button
+          type="button"
+          class="rail-icon-btn theme-btn"
+          :aria-label="themeLabel"
+          @click="appStore.toggleTheme"
+        >
+          <el-icon aria-hidden="true">
+            <Sunny v-if="appStore.theme === 'light'" />
+            <Moon v-else-if="appStore.theme === 'dark'" />
+            <Platform v-else />
+          </el-icon>
+        </button>
+      </el-tooltip>
     </div>
 
     <div class="sidebar-content">
       <!-- Server 列表区域 -->
-      <div class="section">
+      <section class="section">
         <div class="section-header">
-          <div class="section-title-wrapper" @click="isServerListCollapsed = !isServerListCollapsed">
-            <el-icon class="collapse-icon" :class="{ collapsed: isServerListCollapsed }">
+          <button
+            type="button"
+            class="section-title-wrapper"
+            :aria-expanded="!isServerListCollapsed"
+            @click="isServerListCollapsed = !isServerListCollapsed"
+          >
+            <el-icon class="collapse-icon" :class="{ collapsed: isServerListCollapsed }" aria-hidden="true">
               <CaretBottom />
             </el-icon>
             <span class="section-title">{{ $t('sidebar.server') }}</span>
-          </div>
+            <span v-if="serverStore.servers.length > 0" class="section-count tabular-nums">
+              {{ serverStore.servers.length }}
+            </span>
+          </button>
           <el-dropdown trigger="click" @command="handleCreateMenuCommand">
-            <el-button
-              class="section-add-button"
-              type="primary"
-              size="small"
-              :icon="Plus"
-              circle
-            />
+            <button
+              type="button"
+              class="rail-add-btn"
+              :aria-label="$t('sidebar.addServer')"
+              :title="$t('sidebar.addServer')"
+            >
+              <el-icon aria-hidden="true"><Plus /></el-icon>
+            </button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="connection">
@@ -53,9 +73,9 @@
           </el-dropdown>
         </div>
 
-        <div class="server-list" v-show="!isServerListCollapsed">
+        <div v-show="!isServerListCollapsed" class="server-list">
           <div v-if="ungroupedServers.length > 0" class="server-group">
-            <div class="group-header group-header--static">
+            <div v-if="groupedServers.length > 0" class="group-header group-header--static">
               <span class="group-label">{{ $t('sidebar.ungrouped') }}</span>
             </div>
             <div class="group-body">
@@ -64,17 +84,28 @@
                 :key="serverState.server.id"
                 class="server-item"
                 :class="{ active: serverState.server.id === serverStore.activeServerId }"
+                role="button"
+                tabindex="0"
                 @click="handleSelectServer(serverState.server.id!)"
+                @keydown.enter.prevent="handleSelectServer(serverState.server.id!)"
+                @keydown.space.prevent="handleSelectServer(serverState.server.id!)"
               >
-                <span class="status-indicator" :class="getConnectionClass(serverState.server.id!)" />
+                <span class="status-indicator" :class="getConnectionClass(serverState.server.id!)" aria-hidden="true" />
                 <div class="server-info">
                   <span class="server-name text-ellipsis">{{ serverState.server.name }}</span>
-                  <span class="server-host text-ellipsis">
+                  <span class="server-host text-ellipsis tabular-nums">
                     {{ formatServerAddress(serverState.server) }}
                   </span>
                 </div>
                 <el-dropdown trigger="click" @command="(cmd: string) => handleServerAction(cmd, serverState.server)">
-                  <el-button :icon="MoreFilled" text size="small" class="more-btn" @click.stop />
+                  <button
+                    type="button"
+                    class="rail-more-btn more-btn"
+                    :aria-label="`${serverState.server.name} ${$t('sidebar.actions.edit')}`"
+                    @click.stop
+                  >
+                    <el-icon aria-hidden="true"><MoreFilled /></el-icon>
+                  </button>
                   <template #dropdown>
                     <el-dropdown-menu>
                       <el-dropdown-item command="edit">
@@ -91,7 +122,7 @@
                       </el-dropdown-item>
                       <el-dropdown-item command="delete" divided>
                         <el-icon><Delete /></el-icon>
-                        <span style="color: var(--el-color-danger)">{{ $t('sidebar.actions.delete') }}</span>
+                        <span class="danger-item">{{ $t('sidebar.actions.delete') }}</span>
                       </el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
@@ -105,20 +136,32 @@
             :key="group.id"
             class="server-group"
           >
-            <div class="group-header" @click="toggleGroup(group.id)">
-              <div class="group-title">
-                <el-icon class="collapse-icon collapse-icon--group" :class="{ collapsed: group.collapsed }">
+            <div class="group-header">
+              <button
+                type="button"
+                class="group-title"
+                :aria-expanded="!group.collapsed"
+                @click="toggleGroup(group.id)"
+              >
+                <el-icon class="collapse-icon collapse-icon--group" :class="{ collapsed: group.collapsed }" aria-hidden="true">
                   <CaretBottom />
                 </el-icon>
-                <el-icon class="group-folder-icon"><Folder /></el-icon>
+                <el-icon class="group-folder-icon" aria-hidden="true"><Folder /></el-icon>
                 <span class="group-label text-ellipsis">{{ group.name }}</span>
-                <span class="group-count">{{ group.servers.length }}</span>
-              </div>
+                <span class="group-count tabular-nums">{{ group.servers.length }}</span>
+              </button>
               <el-dropdown
                 trigger="click"
                 @command="(cmd: string) => handleGroupAction(cmd, group.id)"
               >
-                <el-button :icon="MoreFilled" text size="small" class="more-btn group-more-btn" @click.stop />
+                <button
+                  type="button"
+                  class="rail-more-btn more-btn group-more-btn"
+                  :aria-label="group.name"
+                  @click.stop
+                >
+                  <el-icon aria-hidden="true"><MoreFilled /></el-icon>
+                </button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item command="addConnection">
@@ -131,7 +174,7 @@
                     </el-dropdown-item>
                     <el-dropdown-item command="delete" divided>
                       <el-icon><Delete /></el-icon>
-                      <span style="color: var(--el-color-danger)">{{ $t('sidebar.actions.deleteGroup') }}</span>
+                      <span class="danger-item">{{ $t('sidebar.actions.deleteGroup') }}</span>
                     </el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
@@ -144,17 +187,28 @@
                 :key="serverState.server.id"
                 class="server-item server-item--nested"
                 :class="{ active: serverState.server.id === serverStore.activeServerId }"
+                role="button"
+                tabindex="0"
                 @click="handleSelectServer(serverState.server.id!)"
+                @keydown.enter.prevent="handleSelectServer(serverState.server.id!)"
+                @keydown.space.prevent="handleSelectServer(serverState.server.id!)"
               >
-                <span class="status-indicator" :class="getConnectionClass(serverState.server.id!)" />
+                <span class="status-indicator" :class="getConnectionClass(serverState.server.id!)" aria-hidden="true" />
                 <div class="server-info">
                   <span class="server-name text-ellipsis">{{ serverState.server.name }}</span>
-                  <span class="server-host text-ellipsis">
+                  <span class="server-host text-ellipsis tabular-nums">
                     {{ formatServerAddress(serverState.server) }}
                   </span>
                 </div>
                 <el-dropdown trigger="click" @command="(cmd: string) => handleServerAction(cmd, serverState.server)">
-                  <el-button :icon="MoreFilled" text size="small" class="more-btn" @click.stop />
+                  <button
+                    type="button"
+                    class="rail-more-btn more-btn"
+                    :aria-label="`${serverState.server.name} ${$t('sidebar.actions.edit')}`"
+                    @click.stop
+                  >
+                    <el-icon aria-hidden="true"><MoreFilled /></el-icon>
+                  </button>
                   <template #dropdown>
                     <el-dropdown-menu>
                       <el-dropdown-item command="edit">
@@ -171,7 +225,7 @@
                       </el-dropdown-item>
                       <el-dropdown-item command="delete" divided>
                         <el-icon><Delete /></el-icon>
-                        <span style="color: var(--el-color-danger)">{{ $t('sidebar.actions.delete') }}</span>
+                        <span class="danger-item">{{ $t('sidebar.actions.delete') }}</span>
                       </el-dropdown-item>
                     </el-dropdown-menu>
                   </template>
@@ -181,37 +235,42 @@
           </div>
 
           <!-- 空状态 -->
-          <div v-if="serverStore.servers.length === 0" class="empty-state">
-            <el-empty :description="$t('sidebar.noServer')" :image-size="60">
-              <el-button type="primary" size="small" @click="handleAddServer()">
-                {{ $t('sidebar.addConnection') }}
-              </el-button>
-            </el-empty>
+          <div v-if="serverStore.servers.length === 0" class="rail-empty">
+            <p class="rail-empty__text">{{ $t('sidebar.noServer') }}</p>
+            <p class="rail-empty__guide">{{ $t('sidebar.noServerGuide') }}</p>
           </div>
         </div>
-      </div>
+      </section>
 
       <!-- 分隔线 -->
-      <el-divider v-if="serverStore.activeServer" />
+      <div v-if="serverStore.activeServer" class="rail-divider" role="separator" />
 
       <!-- 订阅列表区域 -->
-      <div v-if="serverStore.activeServer" class="section">
+      <section v-if="serverStore.activeServer" class="section section--subscriptions">
         <div class="section-header">
-          <div class="section-title-wrapper" @click="isSubscriptionListCollapsed = !isSubscriptionListCollapsed">
-            <el-icon class="collapse-icon" :class="{ collapsed: isSubscriptionListCollapsed }">
+          <button
+            type="button"
+            class="section-title-wrapper"
+            :aria-expanded="!isSubscriptionListCollapsed"
+            @click="isSubscriptionListCollapsed = !isSubscriptionListCollapsed"
+          >
+            <el-icon class="collapse-icon" :class="{ collapsed: isSubscriptionListCollapsed }" aria-hidden="true">
               <CaretBottom />
             </el-icon>
             <span class="section-title">{{ $t('sidebar.subscription') }}</span>
-          </div>
-          <el-button
-            class="section-add-button"
-            type="primary"
-            size="small"
-            :icon="Plus"
-            circle
+            <span v-if="currentSubscriptions.length > 0" class="section-count tabular-nums">
+              {{ currentSubscriptions.length }}
+            </span>
+          </button>
+          <button
+            type="button"
+            class="rail-add-btn"
             :aria-label="$t('sidebar.addSubscription')"
+            :title="$t('sidebar.addSubscription')"
             @click="handleAddSubscription"
-          />
+          >
+            <el-icon aria-hidden="true"><Plus /></el-icon>
+          </button>
         </div>
 
         <SubscriptionTopicTree
@@ -225,20 +284,71 @@
           @retry="handleRetrySubscription"
           @publish="handleUseSubscriptionForPublish"
         />
-      </div>
+      </section>
     </div>
 
-    <!-- 底部 -->
-    <div class="sidebar-footer">
-      <el-button text @click="appStore.toggleTheme" class="theme-btn">
-        <el-icon>
-          <Sunny v-if="appStore.theme === 'light'" />
-          <Moon v-else-if="appStore.theme === 'dark'" />
-          <Platform v-else />
-        </el-icon>
-        <span>{{ themeLabel }}</span>
-      </el-button>
-    </div>
+    <!-- 底部 4 合 1 工具坞（替代底部常驻命令栏） -->
+    <nav class="sidebar-dock" :aria-label="$t('sidebar.tools.navLabel')">
+      <el-tooltip
+        :content="hasActiveServer ? $t('publish.openTemplates') : $t('sidebar.tools.selectServerFirst')"
+        placement="top"
+      >
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ 'is-unavailable': !hasActiveServer }"
+          :aria-disabled="!hasActiveServer"
+          :aria-label="$t('publish.openTemplates')"
+          @click="emit('openTemplates')"
+        >
+          <el-icon aria-hidden="true"><FolderOpened /></el-icon>
+          <span>{{ $t('sidebar.tools.templates') }}</span>
+        </button>
+      </el-tooltip>
+      <el-tooltip
+        :content="hasActiveServer ? $t('publish.openScripts') : $t('sidebar.tools.selectServerFirst')"
+        placement="top"
+      >
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ 'is-unavailable': !hasActiveServer }"
+          :aria-disabled="!hasActiveServer"
+          :aria-label="$t('publish.openScripts')"
+          @click="emit('openScripts')"
+        >
+          <el-icon aria-hidden="true"><Document /></el-icon>
+          <span>{{ $t('sidebar.tools.scripts') }}</span>
+        </button>
+      </el-tooltip>
+      <el-tooltip
+        :content="hasActiveServer ? $t('env.title') : $t('sidebar.tools.selectServerFirst')"
+        placement="top"
+      >
+        <button
+          type="button"
+          class="dock-btn"
+          :class="{ 'is-unavailable': !hasActiveServer }"
+          :aria-disabled="!hasActiveServer"
+          :aria-label="$t('env.title')"
+          @click="emit('openEnv')"
+        >
+          <el-icon aria-hidden="true"><Key /></el-icon>
+          <span>{{ $t('sidebar.tools.env') }}</span>
+        </button>
+      </el-tooltip>
+      <el-tooltip :content="$t('header.settings')" placement="top">
+        <button
+          type="button"
+          class="dock-btn"
+          :aria-label="$t('header.settings')"
+          @click="emit('settings')"
+        >
+          <el-icon aria-hidden="true"><Setting /></el-icon>
+          <span>{{ $t('sidebar.tools.settings') }}</span>
+        </button>
+      </el-tooltip>
+    </nav>
 
     <!-- Server 表单对话框 -->
     <ServerFormDialog
@@ -257,7 +367,7 @@
     >
       <el-form :model="subFormData" label-width="80px">
         <el-form-item :label="$t('sidebar.topic')">
-          <el-input v-model="subFormData.topic" placeholder="e.g., sensor/+/temperature" />
+          <el-input v-model="subFormData.topic" placeholder="e.g., sensor/+/temperature" spellcheck="false" />
         </el-form-item>
         <el-form-item :label="$t('publish.qos')">
           <el-radio-group v-model="subFormData.qos">
@@ -269,22 +379,26 @@
         <el-form-item :label="$t('sidebar.colorMark')">
           <div class="color-picker-container">
             <div class="color-options">
-              <div
+              <button
                 v-for="color in colorOptions"
                 :key="color"
+                type="button"
                 class="color-option"
                 :class="{ active: subFormData.color === color }"
                 :style="{ backgroundColor: color }"
+                :aria-label="color"
                 @click="subFormData.color = color"
               />
-              <div
+              <button
+                type="button"
                 class="color-option no-color"
                 :class="{ active: !subFormData.color }"
-                @click="subFormData.color = ''"
                 :title="$t('sidebar.noColor')"
+                :aria-label="$t('sidebar.noColor')"
+                @click="subFormData.color = ''"
               >
-                <el-icon><Close /></el-icon>
-              </div>
+                <el-icon aria-hidden="true"><Close /></el-icon>
+              </button>
             </div>
             <el-color-picker
               v-model="subFormData.color"
@@ -317,6 +431,7 @@
           <el-input
             v-model="publishTopicDraft"
             :placeholder="$t('sidebar.topicTree.publishDialog.placeholder')"
+            spellcheck="false"
             @keyup.enter="handleConfirmPublishTopic"
           />
         </el-form-item>
@@ -364,7 +479,7 @@
         </el-button>
       </template>
     </el-dialog>
-  </div>
+  </aside>
 </template>
 
 <script setup lang="ts">
@@ -386,6 +501,9 @@ import {
   Folder,
   FolderAdd,
   FolderOpened,
+  Document,
+  Key,
+  Setting,
 } from "@element-plus/icons-vue";
 import { useAppStore } from "@/stores/app";
 import { useUpdaterStore } from "@/stores/updater";
@@ -399,6 +517,13 @@ import SubscriptionTopicTree from "@/components/mqtt/SubscriptionTopicTree.vue";
 import { validatePublishTopic } from "@/utils/mqttErrorHandler";
 import type { MqttServer, Subscription } from "@/types/mqtt";
 
+const emit = defineEmits<{
+  openTemplates: [];
+  openScripts: [];
+  openEnv: [];
+  settings: [];
+}>();
+
 const { t } = useI18n();
 
 const appStore = useAppStore();
@@ -411,7 +536,6 @@ const isServerListCollapsed = ref(false);
 const isSubscriptionListCollapsed = ref(false);
 const pendingGroupId = ref<string | null>(null);
 
-// 格式化服务器地址为 协议://host:port 格式
 const formatServerAddress = (server: MqttServer): string => {
   const protocol = server.protocol ?? (server.use_tls ? "mqtts" : "mqtt");
   const address = `${protocol}://${server.host}:${server.port}`;
@@ -424,12 +548,12 @@ const formatServerAddress = (server: MqttServer): string => {
   return address;
 };
 
-// 获取连接状态样式类
 const getConnectionClass = (serverId: number): string => {
   return mqttStore.getConnectionStatus(serverId);
 };
 
-// 当前服务器的订阅列表
+const hasActiveServer = computed(() => Boolean(serverStore.activeServerId));
+
 const currentSubscriptions = computed(() => {
   const serverId = serverStore.activeServerId;
   if (!serverId) return [];
@@ -459,21 +583,19 @@ const groupedServers = computed(() => {
   }));
 });
 
-// 主题标签文字
 const themeLabel = computed(() => {
   switch (appStore.theme) {
-    case 'light':
-      return t('sidebar.theme.light');
-    case 'dark':
-      return t('sidebar.theme.dark');
-    case 'auto':
-      return t('sidebar.theme.auto');
+    case "light":
+      return t("sidebar.theme.light");
+    case "dark":
+      return t("sidebar.theme.dark");
+    case "auto":
+      return t("sidebar.theme.auto");
     default:
-      return t('sidebar.theme.light');
+      return t("sidebar.theme.light");
   }
 });
 
-// 初始化加载 Server 列表和版本号
 onMounted(async () => {
   serverStore.fetchServers();
   try {
@@ -481,10 +603,8 @@ onMounted(async () => {
   } catch {
     appVersion.value = "1.0.0";
   }
-  
 });
 
-// 监听活动服务器变化，加载订阅列表
 watch(
   () => serverStore.activeServerId,
   (serverId) => {
@@ -532,7 +652,7 @@ const handleServerAction = async (command: string, server: MqttServer) => {
       break;
     case "duplicate":
       await serverStore.duplicateServer(server.id!);
-      ElMessage.success(t('server.duplicateSuccess'));
+      ElMessage.success(t("server.duplicateSuccess"));
       break;
     case "move":
       await handleMoveServer(server);
@@ -540,16 +660,16 @@ const handleServerAction = async (command: string, server: MqttServer) => {
     case "delete":
       try {
         await ElMessageBox.confirm(
-          t('sidebar.deleteServerConfirm', { name: server.name }),
-          t('common.confirm'),
+          t("sidebar.deleteServerConfirm", { name: server.name }),
+          t("common.confirm"),
           {
-            confirmButtonText: t('common.delete'),
-            cancelButtonText: t('common.cancel'),
+            confirmButtonText: t("common.delete"),
+            cancelButtonText: t("common.cancel"),
             type: "warning",
           }
         );
         await serverStore.removeServer(server.id!);
-        ElMessage.success(t('server.deleteSuccess'));
+        ElMessage.success(t("server.deleteSuccess"));
       } catch {
         // 用户取消
       }
@@ -564,20 +684,20 @@ const handleServerSaved = () => {
 const handleAddGroup = async () => {
   try {
     const { value } = await ElMessageBox.prompt(
-      t('sidebar.groupNamePrompt'),
-      t('sidebar.addGroup'),
+      t("sidebar.groupNamePrompt"),
+      t("sidebar.addGroup"),
       {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
+        confirmButtonText: t("common.confirm"),
+        cancelButtonText: t("common.cancel"),
         inputPattern: /\S+/,
-        inputErrorMessage: t('errors.inputName'),
+        inputErrorMessage: t("errors.inputName"),
       }
     );
 
     const name = value.trim();
     if (!name) return;
     serverStore.createGroup(name);
-    ElMessage.success(t('sidebar.groupCreated'));
+    ElMessage.success(t("sidebar.groupCreated"));
   } catch {
     // 用户取消
   }
@@ -598,21 +718,21 @@ const handleGroupAction = async (command: string, groupId: string) => {
     case "rename":
       try {
         const { value } = await ElMessageBox.prompt(
-          t('sidebar.groupRenamePrompt'),
-          t('sidebar.actions.renameGroup'),
+          t("sidebar.groupRenamePrompt"),
+          t("sidebar.actions.renameGroup"),
           {
-            confirmButtonText: t('common.save'),
-            cancelButtonText: t('common.cancel'),
+            confirmButtonText: t("common.save"),
+            cancelButtonText: t("common.cancel"),
             inputValue: group.name,
             inputPattern: /\S+/,
-            inputErrorMessage: t('errors.inputName'),
+            inputErrorMessage: t("errors.inputName"),
           }
         );
 
         const name = value.trim();
         if (!name) return;
         serverStore.renameGroup(groupId, name);
-        ElMessage.success(t('success.saved'));
+        ElMessage.success(t("success.saved"));
       } catch {
         // 用户取消
       }
@@ -620,16 +740,16 @@ const handleGroupAction = async (command: string, groupId: string) => {
     case "delete":
       try {
         await ElMessageBox.confirm(
-          t('sidebar.deleteGroupConfirm', { name: group.name }),
-          t('common.confirm'),
+          t("sidebar.deleteGroupConfirm", { name: group.name }),
+          t("common.confirm"),
           {
-            confirmButtonText: t('common.delete'),
-            cancelButtonText: t('common.cancel'),
+            confirmButtonText: t("common.delete"),
+            cancelButtonText: t("common.cancel"),
             type: "warning",
           }
         );
         serverStore.deleteGroup(groupId);
-        ElMessage.success(t('success.deleted'));
+        ElMessage.success(t("success.deleted"));
       } catch {
         // 用户取消
       }
@@ -653,10 +773,9 @@ const handleConfirmMoveServer = () => {
   );
   showMoveServerDialog.value = false;
   movingServer.value = null;
-  ElMessage.success(t('success.saved'));
+  ElMessage.success(t("success.saved"));
 };
 
-// 版本号点击处理
 const handleVersionClick = async () => {
   if (updater.info?.hasUpdate) updater.deferred = false;
 };
@@ -671,16 +790,15 @@ const showPublishTopicDialog = ref(false);
 const publishSubscription = ref<Subscription | null>(null);
 const publishTopicDraft = ref("");
 
-// 预设颜色选项
 const colorOptions = [
-  "#F56C6C", // 红色
-  "#E6A23C", // 橙色
-  "#F2D849", // 黄色
-  "#67C23A", // 绿色
-  "#409EFF", // 蓝色
-  "#9B59B6", // 紫色
-  "#FF69B4", // 粉色
-  "#00CED1", // 青色
+  "#EF4444",
+  "#F59E0B",
+  "#EAB308",
+  "#22C55E",
+  "#3B82F6",
+  "#8B5CF6",
+  "#EC4899",
+  "#06B6D4",
 ];
 
 const subFormData = reactive({
@@ -688,7 +806,7 @@ const subFormData = reactive({
   qos: 0,
   color: "",
 });
-const subscriptionDraft = useUpdateDraft('subscription', () => subFormData, () => showSubDialog.value);
+const subscriptionDraft = useUpdateDraft("subscription", () => subFormData, () => showSubDialog.value);
 
 const handleAddSubscription = () => {
   subFormData.topic = "";
@@ -714,9 +832,9 @@ const handleEditSubscription = (sub: Subscription) => {
 
 const handleDeleteSubscription = async (sub: Subscription) => {
   try {
-    await ElMessageBox.confirm(t('sidebar.deleteSubscriptionConfirm', { topic: sub.topic }), t('common.confirm'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
+    await ElMessageBox.confirm(t("sidebar.deleteSubscriptionConfirm", { topic: sub.topic }), t("common.confirm"), {
+      confirmButtonText: t("common.confirm"),
+      cancelButtonText: t("common.cancel"),
       type: "warning",
     });
     await subscriptionStore.removeSubscription(
@@ -724,10 +842,10 @@ const handleDeleteSubscription = async (sub: Subscription) => {
       serverStore.activeServerId!,
       sub.topic
     );
-    ElMessage.success(t('success.unsubscribed'));
+    ElMessage.success(t("success.unsubscribed"));
   } catch (error) {
     if (error !== "cancel") {
-      ElMessage.error(`${t('errors.unsubscribeFailed')}: ${error}`);
+      ElMessage.error(`${t("errors.unsubscribeFailed")}: ${error}`);
     }
   }
 };
@@ -741,9 +859,9 @@ const handleToggleSubscription = async (sub: Subscription, isActive: boolean) =>
       sub.qos,
       isActive
     );
-    ElMessage.success(t('success.saved'));
+    ElMessage.success(t("success.saved"));
   } catch (error) {
-    ElMessage.error(`${t('errors.subscribeFailed')}: ${error}`);
+    ElMessage.error(`${t("errors.subscribeFailed")}: ${error}`);
   }
 };
 
@@ -754,10 +872,10 @@ const handleRetrySubscription = async (sub: Subscription) => {
   try {
     await subscriptionStore.retrySubscription(serverId, sub);
     ElMessage.success(
-      sub.is_active ? t('success.resumed') : t('success.paused')
+      sub.is_active ? t("success.resumed") : t("success.paused")
     );
   } catch (error) {
-    ElMessage.error(`${t('errors.subscribeFailed')}: ${error}`);
+    ElMessage.error(`${t("errors.subscribeFailed")}: ${error}`);
   }
 };
 
@@ -769,7 +887,7 @@ function copySubscriptionToPublish(sub: Subscription, topic: string) {
     retain: false,
     payloadType: "text",
   });
-  ElMessage.success(t('sidebar.topicTree.publishLoaded'));
+  ElMessage.success(t("sidebar.topicTree.publishLoaded"));
 }
 
 const handleUseSubscriptionForPublish = (sub: Subscription) => {
@@ -790,7 +908,7 @@ const handleConfirmPublishTopic = () => {
 
   const validation = validatePublishTopic(publishTopicDraft.value);
   if (!validation.valid) {
-    ElMessage.warning(validation.error || t('errors.inputTopic'));
+    ElMessage.warning(validation.error || t("errors.inputTopic"));
     return;
   }
 
@@ -801,13 +919,13 @@ const handleConfirmPublishTopic = () => {
 
 const handleConfirmSubscription = async () => {
   if (!subFormData.topic.trim()) {
-    ElMessage.warning(t('errors.inputTopic'));
+    ElMessage.warning(t("errors.inputTopic"));
     return;
   }
 
   const serverId = serverStore.activeServerId;
   if (!serverId) {
-    ElMessage.warning(t('errors.selectServer'));
+    ElMessage.warning(t("errors.selectServer"));
     return;
   }
 
@@ -815,208 +933,263 @@ const handleConfirmSubscription = async () => {
   const savedDraft = subscriptionDraft.snapshot();
   try {
     if (isEditingSubscription.value && editingSubscriptionId.value) {
-      // 编辑模式
       await subscriptionStore.updateSubscription(serverId, editingOldTopic.value, {
         id: editingSubscriptionId.value,
         topic: subFormData.topic,
         qos: subFormData.qos,
         color: subFormData.color || undefined,
       });
-      ElMessage.success(t('success.saved'));
+      ElMessage.success(t("success.saved"));
     } else {
-      // 新增模式
       const newSub = await subscriptionStore.addSubscription(
         serverId,
         subFormData.topic,
         subFormData.qos
       );
-      // 如果设置了颜色，需要再更新一次
       if (subFormData.color && newSub.id) {
         await subscriptionStore.updateSubscription(serverId, subFormData.topic, {
           id: newSub.id,
           color: subFormData.color,
         });
       }
-      ElMessage.success(t('success.saved'));
+      ElMessage.success(t("success.saved"));
     }
     subscriptionDraft.markSaved(savedDraft);
     showSubDialog.value = false;
   } catch (error) {
     console.error("Subscribe failed:", error);
-    ElMessage.error(`${t('errors.subscribeFailed')}: ${error}`);
+    ElMessage.error(`${t("errors.subscribeFailed")}: ${error}`);
   } finally {
     subLoading.value = false;
   }
 };
+
+defineExpose({
+  openAddServer: () => handleAddServer(),
+  openAddSubscription: () => handleAddSubscription(),
+});
 </script>
 
 <style scoped lang="scss">
 .sidebar {
   height: 100%;
-  background-color: var(--sidebar-bg);
-  border-right: 1px solid var(--app-border-color);
+  background-color: var(--rail-bg);
+  color: var(--rail-text);
+  border-right: 1px solid var(--rail-border);
   display: flex;
   flex-direction: column;
+  user-select: none;
 }
 
 .sidebar-header {
-  padding: 16px;
-  border-bottom: 1px solid var(--app-border-color);
+  height: var(--header-height);
+  padding: 0 14px;
+  border-bottom: 1px solid var(--rail-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .logo {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
 }
 
-.logo-icon {
-  width: 28px;
-  height: 28px;
-  color: var(--primary-color);
-
-  svg {
-    width: 100%;
-    height: 100%;
-  }
+.logo-bar {
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background-color: var(--rail-accent);
+  flex-shrink: 0;
 }
 
 .logo-text {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--app-text-color);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: var(--rail-text);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
 }
 
 .version-tag {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--app-text-secondary);
-  margin-left: 4px;
-  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  color: var(--rail-text-muted);
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  
+  cursor: default;
+
   &.has-update {
-    color: var(--el-color-primary);
+    color: var(--rail-accent);
+    background-color: var(--rail-accent-bg);
     cursor: pointer;
-    
+
     &:hover {
-      text-decoration: underline;
+      background-color: color-mix(in srgb, var(--rail-accent) 26%, transparent);
     }
   }
 }
 
 .update-dot {
-  width: 8px;
-  height: 8px;
-  background-color: var(--el-color-danger);
+  width: 6px;
+  height: 6px;
+  background-color: #ef4444;
   border-radius: 50%;
-  animation: pulse 2s infinite;
 }
 
-@keyframes pulse {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.6;
-    transform: scale(1.1);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1);
+.rail-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--app-control-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rail-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+
+  &:hover {
+    background-color: var(--rail-surface);
+    color: var(--rail-text);
   }
 }
 
 .sidebar-content {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 12px;
+  padding: 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba(148, 163, 184, 0.25);
+
+    &:hover {
+      background-color: rgba(148, 163, 184, 0.45);
+    }
+  }
 }
 
 .section {
-  margin-bottom: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.section--subscriptions {
+  flex: 1;
+  min-height: 0;
 }
 
 .section-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 8px;
   padding: 0 4px;
 }
 
 .section-title-wrapper {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 4px;
   cursor: pointer;
-  
+  color: var(--rail-text-muted);
+  transition: color 150ms ease;
+
   &:hover {
-    .section-title {
-      color: var(--app-text-color);
-    }
+    color: var(--rail-text);
   }
 }
 
 .collapse-icon {
-  font-size: 12px;
-  color: var(--app-text-secondary);
-  transition: transform 0.2s ease;
-  
+  font-size: 11px;
+  transition: transform 150ms ease;
+
   &.collapsed {
     transform: rotate(-90deg);
   }
 }
 
 .section-title {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-size-xs);
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  color: var(--app-text-secondary);
-  transition: color 0.2s ease;
+  letter-spacing: 0.06em;
 }
 
-.section-add-button.el-button.is-circle {
-  flex: 0 0 var(--app-control-height-xs);
-  width: var(--app-control-height-xs);
-  min-width: var(--app-control-height-xs);
-  max-width: var(--app-control-height-xs);
-  height: var(--app-control-height-xs);
-  min-height: var(--app-control-height-xs);
-  max-height: var(--app-control-height-xs);
-  padding: 0;
-  border-radius: 50%;
-  font-size: 13px;
+.section-count {
+  font-size: var(--font-size-xs);
+  color: var(--rail-text-muted);
+  font-family: var(--app-font-mono);
+}
+
+.rail-add-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid var(--rail-border);
+  background-color: var(--rail-surface);
+  color: var(--rail-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+
+  &:hover {
+    background-color: var(--primary-fill, var(--primary-color));
+    border-color: var(--primary-fill, var(--primary-color));
+    color: var(--primary-button-text);
+  }
+}
+
+.rail-divider {
+  height: 1px;
+  background-color: var(--rail-border);
+  margin: 2px 4px;
 }
 
 .server-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .server-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
 }
 
 .group-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: background-color 0.2s ease;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 5px;
+  transition: background-color 150ms ease;
 
   &:hover {
-    background-color: var(--sidebar-hover);
+    background-color: var(--rail-surface-hover);
 
     .group-more-btn {
       opacity: 1;
@@ -1025,7 +1198,8 @@ const handleConfirmSubscription = async () => {
 }
 
 .group-header--static {
-  cursor: default;
+  padding-top: 2px;
+  padding-bottom: 2px;
 
   &:hover {
     background-color: transparent;
@@ -1038,26 +1212,31 @@ const handleConfirmSubscription = async () => {
   gap: 6px;
   min-width: 0;
   flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--rail-text-secondary);
 }
 
 .group-folder-icon {
   font-size: 13px;
-  color: var(--app-text-secondary);
+  color: var(--rail-text-muted);
+  flex-shrink: 0;
 }
 
 .group-label {
-  font-size: 12px;
+  font-size: var(--font-size-xs);
   font-weight: 600;
-  color: var(--app-text-secondary);
+  color: var(--rail-text-muted);
 }
 
 .group-count {
-  font-size: 11px;
-  color: var(--app-text-secondary);
-  background: var(--sidebar-active);
-  border-radius: 999px;
-  padding: 0 6px;
-  line-height: 18px;
+  font-size: var(--font-size-xs);
+  color: var(--rail-text-muted);
+  font-family: var(--app-font-mono);
+  margin-left: auto;
 }
 
 .group-body {
@@ -1069,27 +1248,43 @@ const handleConfirmSubscription = async () => {
 .server-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 6px;
+  gap: 9px;
+  padding: 7px 8px;
+  border-radius: var(--app-control-radius);
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  transition: background-color 150ms ease, border-color 150ms ease;
 
   &:hover {
-    background-color: var(--sidebar-hover);
+    background-color: var(--rail-surface-hover);
 
     .more-btn {
       opacity: 1;
     }
   }
 
+  &:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px var(--rail-accent);
+  }
+
   &.active {
-    background-color: var(--sidebar-active);
+    background-color: var(--rail-surface);
+    border-color: color-mix(in srgb, var(--rail-accent) 46%, var(--rail-border));
+    box-shadow: var(--card-shadow);
+
+    .server-name {
+      color: var(--rail-text);
+    }
+
+    .more-btn {
+      opacity: 0.78;
+    }
   }
 }
 
 .server-item--nested {
-  margin-left: 18px;
+  margin-left: 14px;
 }
 
 .server-info {
@@ -1097,49 +1292,121 @@ const handleConfirmSubscription = async () => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .server-name {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--app-text-color);
+  font-size: var(--font-size-base);
+  font-weight: 600;
+  color: var(--rail-text);
+  line-height: 1.3;
 }
 
 .server-host {
-  font-size: 11px;
-  color: var(--app-text-secondary);
+  font-size: var(--font-size-xs);
+  font-family: var(--app-font-mono);
+  color: var(--rail-text-muted);
+  line-height: 1.3;
 }
 
-.more-btn {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.group-more-btn {
+.rail-more-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--rail-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
   flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+    background-color: var(--rail-surface-hover);
+    color: var(--rail-text);
+  }
 }
 
 .collapse-icon--group {
   font-size: 11px;
+  color: var(--rail-text-muted);
 }
 
-.empty-state {
-  padding: 16px 0;
+.rail-empty {
+  padding: 16px 10px;
+  border-radius: var(--app-control-radius);
+  background-color: var(--rail-bg-subtle);
+  border: 1px dashed var(--rail-border);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
 }
 
-.sidebar-footer {
-  padding: 8px 12px;
-  border-top: 1px solid var(--app-border-color);
+.rail-empty__text {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--rail-text-secondary);
 }
 
-.theme-btn {
-  width: 100%;
-  justify-content: flex-start;
+.rail-empty__guide {
+  font-size: var(--font-size-xs);
+  color: var(--rail-text-muted);
 }
 
-:deep(.el-divider) {
-  margin: 8px 0;
+.sidebar-dock {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  background-color: var(--rail-bg-subtle);
+  border-top: 1px solid var(--rail-border);
+}
+
+.dock-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 4px;
+  border-radius: var(--app-control-radius);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--rail-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+
+  .el-icon {
+    font-size: 15px;
+  }
+
+  &:hover {
+    background-color: var(--rail-surface);
+    color: var(--rail-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid transparent;
+    box-shadow: 0 0 0 2px var(--rail-accent);
+  }
+
+  &.is-unavailable {
+    opacity: 0.45;
+  }
+}
+
+.danger-item {
+  color: var(--el-color-danger);
 }
 
 .color-picker-container {
@@ -1155,29 +1422,30 @@ const handleConfirmSubscription = async () => {
 }
 
 .color-option {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
   border-radius: 4px;
   cursor: pointer;
   border: 2px solid transparent;
-  transition: all 0.2s ease;
+  transition: transform 150ms ease, border-color 150ms ease;
   display: flex;
   align-items: center;
   justify-content: center;
 
   &:hover {
-    transform: scale(1.1);
+    transform: scale(1.08);
   }
 
   &.active {
     border-color: var(--app-text-color);
-    box-shadow: 0 0 0 2px var(--sidebar-bg);
+    box-shadow: 0 0 0 2px var(--card-bg);
   }
 
   &.no-color {
-    background-color: var(--sidebar-bg);
+    background-color: var(--surface-subtle);
     border: 1px dashed var(--app-border-color);
-    
+
     .el-icon {
       font-size: 12px;
       color: var(--app-text-secondary);

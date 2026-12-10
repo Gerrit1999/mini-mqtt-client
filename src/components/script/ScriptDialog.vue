@@ -25,7 +25,7 @@
           >
             <div class="script-info">
               <span class="script-name">{{ script.name }}</span>
-              <el-tag size="small" style="width: 100px;" :type="getTypeTag(script.script_type)">
+              <el-tag size="small" effect="plain" :type="getTypeTag(script.script_type)">
                 {{ getTypeLabel(script.script_type) }}
               </el-tag>
             </div>
@@ -477,7 +477,7 @@ async function handleImportFile() {
   padding: 12px 16px;
   background-color: var(--card-bg);
   border-bottom: 1px solid var(--app-border-color);
-  font-size: 14px;
+  font-size: var(--font-size-base);
   font-weight: 600;
   color: var(--app-text-color);
 }
@@ -516,13 +516,11 @@ async function handleImportFile() {
 }
 
 .script-info :deep(.el-tag) {
-  width: 56px;
-  text-align: center;
-  justify-content: center;
+  width: fit-content;
 }
 
 .script-name {
-  font-size: 13px;
+  font-size: var(--font-size-base);
   font-weight: 500;
   color: var(--app-text-color);
 }
@@ -539,9 +537,9 @@ async function handleImportFile() {
 
 .code-textarea {
   :deep(textarea) {
-    font-family: 'Fira Code', 'Consolas', monospace;
-    font-size: 13px;
-    line-height: 1.5;
+    font-family: var(--app-font-mono);
+    font-size: var(--font-size-sm);
+    line-height: 1.55;
   }
 }
 
@@ -607,11 +605,9 @@ async function handleImportFile() {
   
   h4 {
     margin: 0 0 8px 0;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--font-size-base);
+    font-weight: 700;
     color: var(--app-text-color);
-    border-left: 3px solid var(--el-color-primary);
-    padding-left: 8px;
   }
 }
 </style>

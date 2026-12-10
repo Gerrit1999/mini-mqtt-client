@@ -25,7 +25,13 @@
         <div class="card-header">
           <span class="card-name">{{ variable.name }}</span>
           <el-dropdown trigger="click" @command="(cmd: string) => handleCommand(cmd, variable)">
-            <el-button :icon="MoreFilled" text size="small" class="more-btn" />
+            <el-button
+              :icon="MoreFilled"
+              text
+              size="small"
+              class="more-btn"
+              :aria-label="`${variable.name} ${$t('common.edit')}`"
+            />
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="edit" :icon="Edit">{{ $t('common.edit') }}</el-dropdown-item>
@@ -61,6 +67,7 @@
             :icon="CopyDocument"
             text
             size="small"
+            :aria-label="$t('common.copy')"
             @click="copyUsage(variable.name)"
           />
         </div>
@@ -248,15 +255,15 @@ function handleSaved() {
 }
 
 .card-name {
-  font-size: 14px;
+  font-size: var(--font-size-base);
   font-weight: 600;
   color: var(--primary-color);
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--app-font-mono);
 }
 
 .more-btn {
-  opacity: 0.6;
-  transition: opacity 0.2s;
+  opacity: 0.65;
+  transition: opacity 150ms ease;
 
   &:hover {
     opacity: 1;
@@ -268,15 +275,16 @@ function handleSaved() {
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
-  padding: 8px 12px;
-  background-color: var(--sidebar-hover);
-  border-radius: 6px;
+  padding: 8px 10px;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--app-border-subtle);
+  border-radius: var(--app-control-radius);
 }
 
 .value-content {
   flex: 1;
-  font-family: 'Fira Code', 'Consolas', monospace;
-  font-size: 13px;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
   color: var(--app-text-color);
   word-break: break-all;
 
@@ -285,17 +293,8 @@ function handleSaved() {
   }
 }
 
-.toggle-btn {
-  flex-shrink: 0;
-  opacity: 0.6;
-
-  &:hover {
-    opacity: 1;
-  }
-}
-
 .card-desc {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--app-text-secondary);
   margin-bottom: 10px;
   line-height: 1.5;
@@ -304,15 +303,15 @@ function handleSaved() {
 .card-usage {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 
   code {
-    font-family: 'Fira Code', 'Consolas', monospace;
-    font-size: 12px;
+    font-family: var(--app-font-mono);
+    font-size: var(--font-size-sm);
     color: var(--app-text-secondary);
-    background-color: var(--sidebar-hover);
+    background-color: var(--surface-subtle);
     padding: 2px 8px;
-    border-radius: 4px;
+    border-radius: var(--app-badge-radius);
   }
 }
 </style>

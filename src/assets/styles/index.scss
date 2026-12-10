@@ -1,6 +1,8 @@
 @use "./variables.scss";
 
-* {
+*,
+*::before,
+*::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
@@ -14,11 +16,20 @@ body,
   overflow: hidden;
 }
 
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
 body {
   font-family: var(--app-font-family);
+  font-size: var(--font-size-base);
+  line-height: 1.45;
   background-color: var(--app-bg-color);
   color: var(--app-text-color);
-  transition: background-color 0.3s ease, color 0.3s ease;
+  caret-color: var(--primary-color);
+  transition: background-color 180ms ease, color 180ms ease;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -30,18 +41,32 @@ textarea {
   font-family: var(--app-font-family);
 }
 
-// 滚动条样式
+button {
+  touch-action: manipulation;
+}
+
+code,
+pre,
+.mono {
+  font-family: var(--app-font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+// Browser surfaces: scrollbars, selection, focus
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: var(--app-border-color);
+  background-color: color-mix(in srgb, var(--app-text-muted) 32%, transparent);
   border-radius: 3px;
 
   &:hover {
-    background-color: var(--app-text-secondary);
+    background-color: color-mix(in srgb, var(--app-text-muted) 56%, transparent);
   }
 }
 
@@ -49,16 +74,23 @@ textarea {
   background-color: transparent;
 }
 
-// 选中文本样式
 ::selection {
-  background-color: var(--primary-color);
-  color: white;
+  background-color: color-mix(in srgb, var(--primary-color) 22%, transparent);
+  color: var(--app-text-color);
 }
 
-// Element Plus 控件规范
+:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--app-control-focus-ring);
+}
+
+// Unified Element Plus control grammar
 .el-button {
+  height: var(--app-control-height);
   min-height: var(--app-control-height);
+  padding: 0 var(--app-control-padding-x);
   border-radius: var(--app-control-radius);
+  font-size: var(--font-size-sm);
   font-weight: 500;
   transition: var(--app-control-transition);
 }
@@ -66,13 +98,14 @@ textarea {
 .el-button--small {
   height: var(--app-control-height-small);
   min-height: var(--app-control-height-small);
-  padding-right: var(--app-control-padding-x-small);
-  padding-left: var(--app-control-padding-x-small);
+  padding: 0 var(--app-control-padding-x-small);
+  font-size: var(--font-size-sm);
 }
 
 .el-button--large {
+  height: var(--app-control-height-large);
   min-height: var(--app-control-height-large);
-  border-radius: 8px;
+  border-radius: var(--app-control-radius);
 }
 
 .el-button.is-circle {
@@ -91,10 +124,11 @@ textarea {
 :where(.el-button--small:has(> .el-icon):not(:has(> span))) {
   width: var(--app-control-height-small);
   min-width: var(--app-control-height-small);
+  padding: 0;
 }
 
 .el-button:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
   box-shadow: var(--app-control-focus-ring);
 }
 
@@ -113,6 +147,18 @@ textarea {
   --el-button-active-text-color: var(--primary-button-text);
 }
 
+.el-button--primary.is-disabled,
+.el-button--primary.is-disabled:hover,
+.el-button--primary.is-disabled:focus {
+  --el-button-disabled-bg-color: var(--app-control-disabled-bg);
+  --el-button-disabled-border-color: var(--app-border-color);
+  --el-button-disabled-text-color: var(--app-text-secondary);
+  background-color: var(--app-control-disabled-bg);
+  border-color: var(--app-border-color);
+  color: var(--app-text-secondary);
+  opacity: 1;
+}
+
 .el-input__wrapper,
 .el-select__wrapper,
 .el-textarea__inner,
@@ -121,6 +167,31 @@ textarea {
 .el-date-editor.el-range-editor {
   border-radius: var(--app-control-radius);
   transition: var(--app-control-transition);
+}
+
+.el-input__wrapper,
+.el-select__wrapper {
+  min-height: var(--app-control-height);
+  background-color: var(--card-bg);
+  box-shadow: 0 0 0 1px var(--app-border-color) inset;
+
+  &:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-text-muted) 55%, var(--app-border-color)) inset;
+  }
+}
+
+.el-input--small .el-input__wrapper,
+.el-select--small .el-select__wrapper {
+  min-height: var(--app-control-height-small);
+}
+
+.el-textarea__inner {
+  background-color: var(--card-bg);
+  box-shadow: 0 0 0 1px var(--app-border-color) inset;
+
+  &:hover {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--app-text-muted) 55%, var(--app-border-color)) inset;
+  }
 }
 
 .el-input__wrapper.is-focus,
@@ -144,13 +215,28 @@ textarea {
 
 .el-checkbox,
 .el-radio {
-  min-height: var(--app-control-height);
+  min-height: var(--app-control-height-small);
   margin-right: 0;
 }
 
 .el-checkbox__inner,
 .el-radio__inner {
+  border-color: color-mix(in srgb, var(--app-text-muted) 68%, var(--app-border-color));
+  background-color: var(--card-bg);
   transition: var(--app-control-transition);
+}
+
+.el-checkbox__inner {
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-checkbox__input.is-indeterminate .el-checkbox__inner,
+.el-radio__input.is-checked .el-radio__inner {
+  border-color: var(--primary-color);
+  background-color: var(--primary-color);
 }
 
 .el-checkbox__input.is-focus .el-checkbox__inner,
@@ -159,24 +245,38 @@ textarea {
 }
 
 .el-radio-group {
-  gap: var(--app-control-gap);
+  gap: 6px;
 }
 
 .el-radio-button__inner {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: var(--app-control-height);
   min-height: var(--app-control-height);
-  padding: 7px var(--app-control-padding-x);
+  padding: 0 var(--app-control-padding-x);
   border-radius: var(--app-control-radius) !important;
+  border: 1px solid var(--app-border-color) !important;
+  background-color: var(--surface-subtle);
+  color: var(--app-text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
   transition: var(--app-control-transition);
 }
 
 .el-radio-button--small .el-radio-button__inner {
+  height: var(--app-control-height-small);
   min-height: var(--app-control-height-small);
-  padding: 5px var(--app-control-padding-x-small);
+  padding: 0 var(--app-control-padding-x-small);
 }
 
 .el-radio-button.is-active
   .el-radio-button__original-radio:not(:disabled)
   + .el-radio-button__inner {
+  background-color: var(--primary-fill, var(--primary-color));
+  border-color: var(--primary-fill, var(--primary-color)) !important;
+  color: var(--primary-button-text);
   box-shadow: none;
 }
 
@@ -186,23 +286,29 @@ textarea {
 }
 
 .el-switch--small {
-  height: var(--app-control-height);
-  line-height: 20px;
+  height: var(--app-control-height-small);
+  line-height: 18px;
 }
 
 .el-switch--small .el-switch__core {
-  min-width: 36px;
-  height: 20px;
-  border-radius: 10px;
+  min-width: 34px;
+  height: 18px;
+  border-radius: 999px;
 }
 
 .el-switch--small .el-switch__core .el-switch__action {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
 }
 
 .el-switch--small.is-checked .el-switch__core .el-switch__action {
-  left: calc(100% - 17px);
+  left: calc(100% - 15px);
+}
+
+.el-tag {
+  border-radius: var(--app-badge-radius);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
 }
 
 .el-color-picker__trigger {
@@ -216,23 +322,54 @@ textarea {
   border-radius: var(--app-control-radius);
 }
 
+// Unified Dialog & Drawer Chrome
 .el-dialog {
   display: flex;
   flex-direction: column;
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
-  border-radius: 10px;
+  border-radius: var(--app-dialog-radius);
+  border: 1px solid var(--app-border-color);
+  background-color: var(--card-bg);
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.18);
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 .el-dialog__header {
   flex-shrink: 0;
-  padding-bottom: 12px;
+  padding: 14px 20px;
+  margin-right: 0;
+  background-color: var(--app-bg-color);
   border-bottom: 1px solid var(--app-border-color);
+}
+
+.el-dialog__title {
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  color: var(--app-text-color);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.el-dialog__headerbtn {
+  top: 12px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--app-control-radius);
+
+  &:hover {
+    background-color: var(--surface-hover);
+  }
 }
 
 .el-dialog__body {
   min-height: 0;
+  padding: 18px 20px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .el-dialog__footer {
@@ -240,7 +377,8 @@ textarea {
   justify-content: flex-end;
   gap: 8px;
   flex-shrink: 0;
-  padding-top: 12px;
+  padding: 12px 20px;
+  background-color: var(--app-bg-color);
   border-top: 1px solid var(--app-border-color);
 }
 
@@ -248,9 +386,46 @@ textarea {
   margin-left: 0 !important;
 }
 
+.el-drawer {
+  background-color: var(--card-bg);
+  border-left: 1px solid var(--app-border-color);
+  overscroll-behavior: contain;
+}
+
+.el-drawer__header {
+  margin-bottom: 0;
+  padding: 14px 20px;
+  background-color: var(--app-bg-color);
+  border-bottom: 1px solid var(--app-border-color);
+  color: var(--app-text-color);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+}
+
+.el-drawer__body {
+  padding: 16px 20px;
+  overscroll-behavior: contain;
+}
+
+.el-tabs__nav-wrap::after {
+  height: 1px;
+  background-color: var(--app-border-color);
+}
+
+.el-tabs__item {
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--app-text-secondary);
+
+  &.is-active {
+    font-weight: 600;
+    color: var(--primary-color);
+  }
+}
+
 .updater-confirm.el-message-box {
   --el-messagebox-width: 440px;
-  --el-messagebox-border-radius: 10px;
+  --el-messagebox-border-radius: var(--app-dialog-radius);
   --el-messagebox-padding-primary: 20px;
   background-color: var(--card-bg);
   border: 1px solid var(--app-border-color);
@@ -260,7 +435,7 @@ textarea {
   }
 
   .el-message-box__title {
-    font-size: 16px;
+    font-size: var(--font-size-lg);
     font-weight: 600;
   }
 
@@ -286,7 +461,6 @@ textarea {
   }
 }
 
-.el-drawer,
 .el-popover.el-popper,
 .el-dropdown__popper .el-popper__arrow::before,
 .el-dropdown-menu {
@@ -296,11 +470,13 @@ textarea {
 .el-popover.el-popper,
 .el-dropdown-menu {
   border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
 }
 
 .el-dropdown-menu__item,
 .el-select-dropdown__item {
   border-radius: var(--app-control-radius);
+  font-size: var(--font-size-sm);
 }
 
 .el-upload-dragger {
@@ -308,33 +484,33 @@ textarea {
   transition: var(--app-control-transition);
 }
 
-// 卡片通用样式
+// Structural surface card
 .app-card {
   background-color: var(--card-bg);
   border: 1px solid var(--app-border-color);
-  border-radius: 8px;
-  box-shadow: var(--card-shadow);
+  border-radius: var(--app-control-radius);
 }
 
-// 连接状态指示器
+// Status indicator dot
 .status-indicator {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   display: inline-block;
+  flex-shrink: 0;
 
   &.connected {
     background-color: var(--status-connected);
-    box-shadow: 0 0 6px var(--status-connected);
   }
 
   &.disconnected {
     background-color: var(--status-disconnected);
   }
 
-  &.connecting {
+  &.connecting,
+  &.reconnecting {
     background-color: var(--status-connecting);
-    animation: pulse 1.5s infinite;
+    animation: pulse 1.6s ease-in-out infinite;
   }
 
   &.error {
@@ -348,46 +524,51 @@ textarea {
     opacity: 1;
   }
   50% {
-    opacity: 0.5;
+    opacity: 0.4;
   }
 }
 
-// 消息方向标签
+// Message direction chip
 .msg-direction {
-  font-size: 12px;
-  font-weight: 500;
-  padding: 2px 8px;
-  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+  border-radius: var(--app-badge-radius);
 
   &.publish {
-    background-color: rgba(59, 130, 246, 0.15);
+    background-color: var(--msg-publish-bg);
     color: var(--msg-publish);
   }
 
   &.receive {
-    background-color: rgba(34, 197, 94, 0.15);
+    background-color: var(--msg-receive-bg);
     color: var(--msg-receive);
   }
 }
 
-// 代码/Payload 显示样式
+// Monospace code block
 .code-block {
-  font-family: "Fira Code", "JetBrains Mono", "Consolas", monospace;
-  font-size: 13px;
-  line-height: 1.5;
-  background-color: var(--sidebar-bg);
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
+  line-height: 1.55;
+  background-color: var(--surface-subtle);
   border: 1px solid var(--app-border-color);
-  border-radius: 6px;
+  border-radius: var(--app-control-radius);
   padding: 12px;
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-all;
 }
 
-// 过渡动画
+// Transitions
 .fade-enter-active,
 .fade-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 150ms ease;
 }
 
 .fade-enter-from,
@@ -397,16 +578,16 @@ textarea {
 
 .slide-enter-active,
 .slide-leave-active {
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  transition: transform 150ms ease, opacity 150ms ease;
 }
 
 .slide-enter-from,
 .slide-leave-to {
-  transform: translateY(-10px);
+  transform: translateY(-6px);
   opacity: 0;
 }
 
-// 工具类
+// Utilities
 .text-ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -415,4 +596,26 @@ textarea {
 
 .cursor-pointer {
   cursor: pointer;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

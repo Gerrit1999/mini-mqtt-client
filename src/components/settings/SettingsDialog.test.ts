@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { flushPromises, shallowMount, mount } from '@vue/test-utils'
-import ElementPlus, { ElDialog, ElSwitch, ElButton, ElMessage, ElMessageBox } from 'element-plus'
+import ElementPlus, { ElDialog, ElSwitch, ElButton, ElMessage, ElMessageBox, ElRadioGroup } from 'element-plus'
 import { defineComponent, h, type VNode } from 'vue'
-import i18n, { loadLocaleMessages } from '@/i18n'
+import i18n, * as i18nModule from '@/i18n'
 import SettingsDialog from './SettingsDialog.vue'
 import { useAppStore } from '@/stores/app'
 import { useUpdaterStore } from '@/stores/updater'
@@ -57,7 +57,7 @@ it('previews accent changes, saves across restarts and rolls back a cancelled re
 it.each(['en-US', 'zh-CN'] as const)('shows the actual skipped version after a manual settings check (%s)', async locale => {
   localStorage.setItem('mqtt-client-update-skipped-version', '1.9.0')
   const previousLocale = i18n.global.locale.value
-  await loadLocaleMessages(locale)
+  await i18nModule.loadLocaleMessages(locale)
   i18n.global.locale.value = locale
   const feedback = vi.spyOn(ElMessage, 'success')
   const updater = useUpdaterStore()
@@ -157,4 +157,80 @@ it('closing with the dialog close control resets staged update switches', async 
   expect(wrapper.findAllComponents(ElSwitch)[0].props('modelValue')).toBe(true)
   expect(updater.autoCheck).toBe(true)
   wrapper.unmount()
+})
+
+it('persists immediate language and theme switches even when closing without clicking Save', async () => {
+  const previousLocale = i18n.global.locale.value
+  const app = useAppStore()
+  await app.setLocale('en-US')
+  app.setTheme('light')
+  const wrapper = shallowMount(SettingsDialog, {
+    props: { visible: true },
+    global: {
+      renderStubDefaultSlot: true,
+      stubs: { ElDialog: { name: 'ElDialog', template: '<div><slot/><slot name="footer"/></div>' } },
+      plugins: [ElementPlus, i18n],
+    },
+  })
+  try {
+    wrapper.getComponent(ElDialog).vm.$emit('open')
+    await flushPromises()
+    const [themeGroup, localeGroup] = wrapper.findAllComponents(ElRadioGroup)
+    themeGroup.vm.$emit('update:modelValue', 'dark')
+    themeGroup.vm.$emit('change', 'dark')
+    localeGroup.vm.$emit('update:modelValue', 'zh-CN')
+    localeGroup.vm.$emit('change', 'zh-CN')
+    await flushPromises()
+    expect(app.theme).toBe('dark')
+    expect(app.locale).toBe('zh-CN')
+    expect(app.actualLocale).toBe('zh-CN')
+    wrapper.getComponent(ElDialog).vm.$emit('close')
+    await flushPromises()
+    expect(app.theme).toBe('dark')
+    expect(app.locale).toBe('zh-CN')
+    expect(app.actualLocale).toBe('zh-CN')
+    expect(localStorage.getItem('mqtt-client-theme')).toBe('dark')
+    expect(localStorage.getItem('mqtt-client-locale')).toBe('zh-CN')
+  } finally {
+    wrapper.unmount()
+    i18n.global.locale.value = previousLocale
+  }
+})
+
+it('notifies and allows retrying Chinese when locale loading previously fell back to en-US', async () => {
+  const previousLocale = i18n.global.locale.value
+  const app = useAppStore()
+  const loadSpy = vi.spyOn(i18nModule, 'loadLocaleMessages').mockResolvedValueOnce('en-US')
+  const errorToast = vi.spyOn(ElMessage, 'error').mockImplementation(() => ({ close: () => {} }) as any)
+  await app.setLocale('zh-CN')
+  expect(app.locale).toBe('zh-CN')
+  expect(app.actualLocale).toBe('en-US')
+  const wrapper = mount(SettingsDialog, {
+    props: { visible: true },
+    global: {
+      stubs: {
+        ElDialog: { name: 'ElDialog', template: '<div><slot/><slot name="footer"/></div>' },
+        UpdateStatus: true,
+      },
+      plugins: [ElementPlus, i18n],
+    },
+  })
+  try {
+    wrapper.getComponent(ElDialog).vm.$emit('open')
+    await flushPromises()
+    loadSpy.mockResolvedValueOnce('en-US')
+    const zhRadio = wrapper.findAll('.el-radio-button')[3]
+    await zhRadio.trigger('click')
+    await flushPromises()
+    expect(errorToast).toHaveBeenCalledTimes(1)
+    expect(app.actualLocale).toBe('en-US')
+
+    loadSpy.mockRestore()
+    await zhRadio.trigger('click')
+    await flushPromises()
+    expect(app.actualLocale).toBe('zh-CN')
+  } finally {
+    wrapper.unmount()
+    i18n.global.locale.value = previousLocale
+  }
 })

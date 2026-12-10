@@ -16,7 +16,7 @@
     >
       <el-tabs v-model="activeTab">
         <!-- 基本配置 -->
-        <el-tab-pane :label="$t('server.name')" name="basic">
+        <el-tab-pane :label="$t('server.tabs.basic')" name="basic">
           <el-form-item :label="$t('server.name')" prop="name">
             <el-input v-model="formData.name" :placeholder="$t('server.namePlaceholder')" />
           </el-form-item>
@@ -47,7 +47,7 @@
                 <el-option label="wss://" value="wss" />
               </el-select>
               <el-form-item prop="host" class="host-input" style="margin-bottom: 0">
-                <el-input v-model="formData.host" :placeholder="$t('server.hostPlaceholder')" />
+                <el-input v-model="formData.host" spellcheck="false" :placeholder="$t('server.hostPlaceholder')" />
               </el-form-item>
               <span class="separator">:</span>
               <el-form-item prop="port" class="port-input" style="margin-bottom: 0">
@@ -78,10 +78,10 @@
           </el-form-item>
 
           <el-form-item :label="$t('server.clientId')" prop="client_id">
-            <el-input v-model="formData.client_id" :placeholder="$t('server.clientIdPlaceholder')">
+            <el-input v-model="formData.client_id" spellcheck="false" :placeholder="$t('server.clientIdPlaceholder')">
               <template #append>
-                <el-button @click="generateClientId">
-                  <el-icon><RefreshRight /></el-icon>
+                <el-button :aria-label="$t('server.clientId')" @click="generateClientId">
+                  <el-icon aria-hidden="true"><RefreshRight /></el-icon>
                 </el-button>
               </template>
             </el-input>
@@ -89,7 +89,7 @@
         </el-tab-pane>
 
         <!-- 认证配置 -->
-        <el-tab-pane :label="$t('server.username')" name="auth">
+        <el-tab-pane :label="$t('server.tabs.auth')" name="auth">
           <el-form-item :label="$t('server.username')" prop="username">
             <el-input v-model="formData.username" :placeholder="$t('server.usernamePlaceholder')" />
           </el-form-item>
@@ -105,7 +105,7 @@
         </el-tab-pane>
 
         <!-- 高级配置 -->
-        <el-tab-pane :label="$t('server.advanced')" name="advanced">
+        <el-tab-pane :label="$t('server.tabs.advanced')" name="advanced">
           <el-form-item :label="$t('server.keepAlive')" prop="keep_alive">
             <div class="keep-alive-input">
               <el-input-number v-model="formData.keep_alive" :min="0" :max="65535" />

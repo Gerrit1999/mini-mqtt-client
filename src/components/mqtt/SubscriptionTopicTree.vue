@@ -6,6 +6,7 @@
       class="topic-tree-search"
       size="small"
       clearable
+      spellcheck="false"
       :prefix-icon="Search"
       :placeholder="t('sidebar.topicTree.searchPlaceholder')"
       :aria-label="t('sidebar.topicTree.searchPlaceholder')"
@@ -68,7 +69,7 @@
                   :aria-label="statusTooltip(subscription)"
                   :data-testid="`subscription-status-${subscription.id}`"
                 >
-                  <el-icon>
+                  <el-icon aria-hidden="true">
                     <CircleCheck v-if="displayStatus(subscription) === 'active'" />
                     <Loading v-else-if="displayStatus(subscription) === 'pending'" />
                     <WarningFilled v-else-if="displayStatus(subscription) === 'failed'" />
@@ -78,14 +79,12 @@
                 </span>
               </el-tooltip>
 
-              <el-tag
-                class="subscription-qos"
-                size="small"
-                effect="plain"
-                :type="qosTagType(subscription)"
+              <span
+                class="subscription-qos tabular-nums"
+                :class="`subscription-qos--${displayStatus(subscription)}`"
               >
                 {{ qosLabel(subscription) }}
-              </el-tag>
+              </span>
 
               <button
                 type="button"
@@ -105,29 +104,29 @@
                 :content="retryLabel(subscription)"
                 placement="top"
               >
-                <el-button
+                <button
+                  type="button"
                   class="topic-node-action"
-                  text
-                  size="small"
-                  :icon="RefreshRight"
                   :aria-label="retryLabel(subscription)"
                   @click.stop="emit('retry', subscription)"
-                />
+                >
+                  <el-icon aria-hidden="true"><RefreshRight /></el-icon>
+                </button>
               </el-tooltip>
 
               <el-dropdown
                 trigger="click"
                 @command="(command: string) => handleAction(command, subscription)"
               >
-                <el-button
+                <button
+                  type="button"
                   class="topic-node-action"
-                  text
-                  size="small"
-                  :icon="MoreFilled"
                   :disabled="displayStatus(subscription) === 'pending'"
                   :aria-label="t('sidebar.topicTree.actions.more', { topic: subscription.topic })"
                   @click.stop
-                />
+                >
+                  <el-icon aria-hidden="true"><MoreFilled /></el-icon>
+                </button>
                 <template #dropdown>
                   <el-dropdown-menu>
                     <el-dropdown-item command="publish">
@@ -140,7 +139,7 @@
                     </el-dropdown-item>
                     <el-dropdown-item command="delete" divided>
                       <el-icon><Delete /></el-icon>
-                      <span>{{ t('sidebar.topicTree.actions.delete') }}</span>
+                      <span class="danger-item">{{ t('sidebar.topicTree.actions.delete') }}</span>
                     </el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
@@ -271,19 +270,6 @@ function qosLabel(subscription: Subscription): string {
     : `Q${subscription.qos} → Q${state.granted_qos}`;
 }
 
-function qosTagType(subscription: Subscription) {
-  switch (displayStatus(subscription)) {
-    case "active":
-      return "success";
-    case "pending":
-      return "warning";
-    case "failed":
-      return "danger";
-    default:
-      return "info";
-  }
-}
-
 function toggleLabel(subscription: Subscription): string {
   const action = subscription.is_active ? "disable" : "enable";
   return t(`sidebar.topicTree.actions.${action}`, { topic: subscription.topic });
@@ -303,30 +289,65 @@ function handleAction(command: string, subscription: Subscription) {
 
 .topic-tree-search {
   margin-bottom: 8px;
+
+  :deep(.el-input__wrapper) {
+    background-color: var(--rail-surface);
+    box-shadow: 0 0 0 1px var(--rail-border) inset;
+  }
+
+  :deep(.el-input__inner) {
+    color: var(--rail-text);
+    font-size: var(--font-size-sm);
+
+    &::placeholder {
+      color: var(--rail-text-muted);
+    }
+  }
+
+  :deep(.el-input__prefix),
+  :deep(.el-input__suffix) {
+    color: var(--rail-text-muted);
+  }
 }
 
 .topic-tree {
   background: transparent;
-  color: var(--app-text-color);
+  color: var(--rail-text-secondary);
+}
+
+:deep(.el-tree__empty-block) {
+  min-height: 48px;
+}
+
+:deep(.el-tree__empty-text) {
+  font-size: var(--font-size-sm);
+  color: var(--rail-text-muted);
 }
 
 :deep(.el-tree-node__content) {
   height: auto;
-  min-height: 32px;
-  padding-block: 4px;
+  min-height: 30px;
+  padding-block: 3px;
   padding-right: 4px;
-  border-bottom: 1px solid var(--app-border-color);
-  border-radius: 4px;
+  border-radius: 5px;
+  background-color: transparent;
+  transition: background-color 150ms ease;
+
+  &:hover {
+    background-color: var(--rail-surface-hover);
+  }
+}
+
+:deep(.el-tree-node:focus > .el-tree-node__content),
+:deep(.el-tree-node__content:focus-within) {
+  background-color: var(--rail-surface);
 }
 
 :deep(.el-tree-node__expand-icon) {
   width: 18px;
   padding: 5px 3px;
   box-sizing: border-box;
-}
-
-:deep(.el-tree-node__content:focus-within) {
-  background-color: var(--sidebar-hover);
+  color: var(--rail-text-muted);
 }
 
 .topic-tree-node {
@@ -336,25 +357,27 @@ function handleAction(command: string, subscription: Subscription) {
   align-items: center;
   gap: 2px 6px;
   min-width: 0;
-  min-height: 28px;
+  min-height: 24px;
 }
 
 .topic-node-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-family: "Fira Code", "Consolas", monospace;
-  font-size: 12px;
-  line-height: 20px;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+  color: var(--rail-text-secondary);
   white-space: break-spaces;
   overflow-wrap: anywhere;
 }
 
 .topic-tree-node--configured .topic-node-label {
   font-weight: 600;
+  color: var(--rail-text);
 }
 
 .topic-node-label--empty {
-  color: var(--app-text-secondary);
+  color: var(--rail-text-muted);
   font-style: italic;
 }
 
@@ -372,7 +395,7 @@ function handleAction(command: string, subscription: Subscription) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px 3px;
+  gap: 4px;
   max-width: 100%;
 }
 
@@ -391,31 +414,19 @@ function handleAction(command: string, subscription: Subscription) {
   align-items: center;
   justify-content: center;
   width: 14px;
-  height: 20px;
+  height: 18px;
 
   .el-icon {
     font-size: 13px;
   }
 }
 
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 .subscription-status--active {
-  color: var(--el-color-success);
+  color: var(--status-connected);
 }
 
 .subscription-status--pending {
-  color: var(--el-color-warning);
+  color: var(--status-connecting);
 
   .el-icon {
     animation: subscription-topic-spin 1s linear infinite;
@@ -423,22 +434,46 @@ function handleAction(command: string, subscription: Subscription) {
 }
 
 .subscription-status--failed {
-  color: var(--el-color-danger);
+  color: var(--status-error);
 }
 
 .subscription-status--disabled {
-  color: var(--app-text-secondary);
+  color: var(--rail-text-muted);
 }
 
 .subscription-qos {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 28px;
-  height: 20px;
-  padding: 0 4px;
-  font-size: 10px;
-  line-height: 18px;
+  min-width: 24px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  line-height: 1;
+  background-color: var(--rail-surface);
+  border: 1px solid var(--rail-border);
+  color: var(--rail-text-secondary);
+
+  &--active {
+    background-color: var(--status-connected-bg);
+    border-color: var(--status-connected-border);
+    color: var(--status-connected);
+  }
+
+  &--pending {
+    background-color: var(--status-connecting-bg);
+    border-color: var(--status-connecting-border);
+    color: var(--status-connecting);
+  }
+
+  &--failed {
+    background-color: var(--status-error-bg);
+    border-color: var(--status-error-border);
+    color: var(--status-error);
+  }
 }
 
 .subscription-toggle {
@@ -447,25 +482,25 @@ function handleAction(command: string, subscription: Subscription) {
   height: 16px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
-  background-color: var(--el-border-color);
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--rail-text-muted) 42%, transparent);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.2s ease;
+  transition: background-color 150ms ease;
 }
 
 .subscription-toggle--active {
-  background-color: var(--el-color-primary);
+  background-color: var(--primary-fill, var(--primary-color));
 }
 
 .subscription-toggle:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
 .subscription-toggle:focus-visible {
-  outline: 2px solid var(--el-color-primary);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--rail-accent);
 }
 
 .subscription-toggle-knob {
@@ -475,8 +510,8 @@ function handleAction(command: string, subscription: Subscription) {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background-color: var(--el-color-white);
-  transition: transform 0.2s ease;
+  background-color: #ffffff;
+  transition: transform 150ms ease;
 }
 
 .subscription-toggle--active .subscription-toggle-knob {
@@ -484,12 +519,32 @@ function handleAction(command: string, subscription: Subscription) {
 }
 
 .topic-node-action {
-  width: 24px;
-  min-width: 24px;
-  height: 24px;
-  min-height: 24px;
-  padding: 4px;
-  margin: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--rail-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+
+  &:hover:not(:disabled) {
+    background-color: var(--rail-surface-hover);
+    color: var(--rail-text);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+.danger-item {
+  color: var(--el-color-danger);
 }
 
 @keyframes subscription-topic-spin {

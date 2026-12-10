@@ -80,7 +80,7 @@ summary::after {
 .release-notes-content :deep(a) { color: var(--primary-color); }
 
 .release-notes-content :deep(code) {
-  font-family: "Fira Code", "Consolas", monospace;
+  font-family: var(--app-font-mono);
   font-size: 0.92em;
 }
 

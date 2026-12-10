@@ -1,125 +1,230 @@
-// MQTT Client 主题变量
-// 基于 Developer Tool 配色方案
+// Mini MQTT Client Design Tokens
+// Unified Swiss DIN Timetable visual system
 
 :root {
-  --app-font-family: system-ui, -apple-system, BlinkMacSystemFont, "PingFang SC",
-    "Noto Sans CJK SC", sans-serif;
+  color-scheme: light;
+
+  // Typography
+  --app-font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --app-font-mono: "JetBrains Mono", "Fira Code", "Cascadia Mono", ui-monospace,
+    SFMono-Regular, Menlo, Consolas, monospace;
   --el-font-family: var(--app-font-family);
 
-  // 布局尺寸
-  --sidebar-width: clamp(240px, 22vw, 280px);
-  --header-height: 50px;
-  --command-bar-height: 40px;
+  // Locked 4-step UI type scale
+  --font-size-xs: 11px;
+  --font-size-sm: 12px;
+  --font-size-base: 13px;
+  --font-size-lg: 15px;
 
-  // 控件规范
+  // Layout geometry
+  --sidebar-width: clamp(248px, 21vw, 276px);
+  --header-height: 52px;
+  --panel-header-height: 44px;
+
+  // Control geometry & rhythm
   --app-control-height-xs: 24px;
   --app-control-height-small: 28px;
   --app-control-height: 32px;
-  --app-control-height-large: 40px;
+  --app-control-height-large: 36px;
   --app-control-radius: 6px;
+  --app-badge-radius: 4px;
+  --app-dialog-radius: 10px;
   --app-control-gap: 8px;
   --app-control-padding-x-small: 10px;
   --app-control-padding-x: 12px;
+  --app-control-transition: border-color 150ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 150ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 150ms cubic-bezier(0.2, 0, 0, 1),
+    color 150ms cubic-bezier(0.2, 0, 0, 1);
+
+  // Harmonious cool-slate navigation rail (light mode)
+  --rail-bg: #f1f4f8;
+  --rail-bg-subtle: #e9eef5;
+  --rail-surface: #ffffff;
+  --rail-surface-hover: #e4eaf3;
+  --rail-border: #dce2ec;
+  --rail-text: #111827;
+  --rail-text-secondary: #374151;
+  --rail-text-muted: #5b6778;
+  --rail-accent: var(--primary-color);
+  --rail-accent-bg: var(--primary-light);
+
+  // Crisp work canvas (light mode)
+  --app-bg-color: #f6f7f9;
+  --card-bg: #ffffff;
+  --surface-subtle: #f1f4f8;
+  --surface-hover: #eaf0f7;
+  --app-text-color: #111827;
+  --app-text-primary: var(--app-text-color);
+  --app-text-secondary: #4b5563;
+  --app-text-muted: #64748b;
+  --app-border-color: #dce1e8;
+  --app-border-subtle: #e9edf3;
+
+  // Backward-compatible semantic aliases
+  --sidebar-bg: #f6f7f9;
+  --sidebar-hover: #edf1f6;
+  --sidebar-active: var(--primary-light);
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+
+  // Control surfaces
   --app-control-bg: var(--card-bg);
-  --app-control-hover-bg: var(--sidebar-hover);
+  --app-control-hover-bg: var(--surface-subtle);
   --app-control-disabled-bg: #f1f5f9;
   --app-control-disabled-text: #94a3b8;
-  --app-control-focus-ring: 0 0 0 2px var(--primary-light);
-  --app-control-transition: border-color 0.2s ease, box-shadow 0.2s ease,
-    background-color 0.2s ease, color 0.2s ease;
-  
-  // 浅色主题
-  --app-bg-color: #fafafa;
-  --app-text-color: #27272a;
-  --app-text-primary: var(--app-text-color);
-  --app-text-secondary: #64646e;
-  --app-border-color: #e1e1e6;
-  
-  // 侧边栏
-  --sidebar-bg: #f8f8fa;
-  --sidebar-hover: #eeeef1;
-  --sidebar-active: var(--primary-light);
-  
-  // 卡片
-  --card-bg: #ffffff;
-  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-  
-  // 连接状态颜色
-  --status-connected: #22c55e;
-  --status-disconnected: #94a3b8;
-  --status-connecting: #f59e0b;
-  --status-error: #ef4444;
-  
-  // 消息方向颜色
-  --msg-publish: #3b82f6;
-  --msg-receive: #22c55e;
-  
-  // 主题色
-  --primary-color: #5345c9;
-  --primary-button-text: #fff;
-  --primary-hover: #4538ad;
-  --primary-light: #edebff;
+  --app-control-focus-ring: 0 0 0 2px color-mix(in srgb, var(--primary-color) 24%, transparent);
 
-  // Element Plus 组件尺寸与主题映射
+  // Primary signal cobalt
+  --primary-color: #1d5fd1;
+  --primary-fill: var(--primary-color);
+  --primary-button-text: #ffffff;
+  --primary-hover: #174db0;
+  --primary-light: #eaf1fd;
+
+  // Semantic connection & state colors (WCAG AA compliant)
+  --status-connected: #15803d;
+  --status-connected-bg: #dcfce7;
+  --status-connected-border: #bbf7d0;
+  --status-disconnected: #64748b;
+  --status-disconnected-bg: #f1f5f9;
+  --status-disconnected-border: #cbd5e1;
+  --status-connecting: #b45309;
+  --status-connecting-bg: #fef3c7;
+  --status-connecting-border: #fde68a;
+  --status-error: #c81e1e;
+  --status-error-bg: #fee2e2;
+  --status-error-border: #fecaca;
+
+  // Traffic direction tokens
+  --msg-publish: #1d5fd1;
+  --msg-publish-bg: #eaf1fd;
+  --msg-receive: #15803d;
+  --msg-receive-bg: #dcfce7;
+  --timeline-rail: #dce1e8;
+
+  // Template / format accents
+  --template-json: #1d5fd1;
+  --template-text: #526071;
+  --template-hex: #b45309;
+
+  // Element Plus design bridge
   --el-component-size: var(--app-control-height);
   --el-component-size-small: var(--app-control-height-small);
   --el-component-size-large: var(--app-control-height-large);
   --el-border-radius-base: var(--app-control-radius);
   --el-border-radius-small: var(--app-control-radius);
+  --el-font-size-base: var(--font-size-base);
+  --el-font-size-small: var(--font-size-sm);
   --el-color-primary: var(--primary-color);
   --el-color-primary-dark-2: var(--primary-hover);
+  --el-color-primary-light-3: color-mix(in srgb, var(--primary-color) 70%, var(--card-bg));
+  --el-color-primary-light-5: color-mix(in srgb, var(--primary-color) 50%, var(--card-bg));
+  --el-color-primary-light-7: color-mix(in srgb, var(--primary-color) 30%, var(--card-bg));
+  --el-color-primary-light-8: color-mix(in srgb, var(--primary-color) 20%, var(--card-bg));
   --el-color-primary-light-9: var(--primary-light);
-  
-  // 模板相关颜色
-  --template-json: #3b82f6;
-  --template-text: #64748b;
-  --template-hex: #f59e0b;
+  --el-color-success: var(--status-connected);
+  --el-color-warning: var(--status-connecting);
+  --el-color-danger: var(--status-error);
+  --el-bg-color: var(--card-bg);
+  --el-bg-color-page: var(--app-bg-color);
+  --el-bg-color-overlay: var(--card-bg);
+  --el-fill-color-blank: var(--card-bg);
+  --el-fill-color-light: var(--surface-subtle);
+  --el-fill-color: var(--surface-hover);
+  --el-border-color: var(--app-border-color);
+  --el-border-color-light: var(--app-border-subtle);
+  --el-border-color-lighter: var(--app-border-subtle);
+  --el-text-color-primary: var(--app-text-color);
+  --el-text-color-regular: var(--app-text-color);
+  --el-text-color-secondary: var(--app-text-secondary);
+  --el-text-color-placeholder: var(--app-text-muted);
 }
 
-// 深色主题
+// Dark theme
 html.dark {
-  --app-bg-color: #18181b;
-  --app-text-color: #ededf0;
-  --app-text-secondary: #aaaab4;
-  --app-border-color: #36363d;
-  
-  --sidebar-bg: #202024;
-  --sidebar-hover: #303036;
-  
-  --card-bg: #18181b;
-  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
 
-  --app-control-disabled-bg: #29292e;
-  --app-control-disabled-text: #868690;
-  
-  --primary-color: #a59bff;
-  --primary-button-text: #211b43;
-  --primary-hover: #bbb3ff;
-  --primary-light: #35304d;
-  
-  // 模板相关颜色
+  --rail-bg: #11151c;
+  --rail-bg-subtle: #0d1016;
+  --rail-surface: #1e2532;
+  --rail-surface-hover: #181e29;
+  --rail-border: #232b3a;
+  --rail-text: #f1f5f9;
+  --rail-text-secondary: #c0ccdc;
+  --rail-text-muted: #8291a8;
+  --rail-accent: var(--primary-color);
+  --rail-accent-bg: var(--primary-light);
+
+  --app-bg-color: #161a22;
+  --card-bg: #1b2029;
+  --surface-subtle: #222834;
+  --surface-hover: #28303e;
+  --app-text-color: #eef2f7;
+  --app-text-secondary: #9aa7b8;
+  --app-text-muted: #7a8799;
+  --app-border-color: #2c3545;
+  --app-border-subtle: #232b38;
+
+  --sidebar-bg: #161a22;
+  --sidebar-hover: #242b37;
+  --card-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+
+  --app-control-disabled-bg: #202631;
+  --app-control-disabled-text: #6f7c8f;
+
+  --primary-color: #5b9bff;
+  --primary-fill: var(--primary-color);
+  --primary-button-text: #0b1220;
+  --primary-hover: #7bb0ff;
+  --primary-light: rgba(91, 155, 255, 0.16);
+
+  --status-connected: #34d399;
+  --status-connected-bg: rgba(52, 211, 153, 0.14);
+  --status-connected-border: rgba(52, 211, 153, 0.34);
+  --status-disconnected: #94a3b8;
+  --status-disconnected-bg: rgba(148, 163, 184, 0.12);
+  --status-disconnected-border: rgba(148, 163, 184, 0.28);
+  --status-connecting: #fbbf24;
+  --status-connecting-bg: rgba(251, 191, 36, 0.14);
+  --status-connecting-border: rgba(251, 191, 36, 0.34);
+  --status-error: #f87171;
+  --status-error-bg: rgba(248, 113, 113, 0.14);
+  --status-error-border: rgba(248, 113, 113, 0.34);
+
+  --msg-publish: #60a5fa;
+  --msg-publish-bg: rgba(96, 165, 250, 0.16);
+  --msg-receive: #34d399;
+  --msg-receive-bg: rgba(52, 211, 153, 0.16);
+  --timeline-rail: #2c3545;
+
   --template-json: #60a5fa;
   --template-text: #94a3b8;
   --template-hex: #fbbf24;
 }
 
+// Custom accent color override (user-configurable in Settings)
 html[data-custom-accent] {
   --primary-color: var(--accent-on-light);
+  --primary-fill: var(--accent-source);
   --primary-hover: color-mix(in srgb, var(--accent-source) 85%, var(--accent-hover-mix));
   --primary-light: color-mix(in srgb, var(--accent-source) 14%, var(--card-bg));
   --primary-button-text: var(--accent-ink);
+  --rail-accent: var(--primary-color);
+  --rail-accent-bg: var(--primary-light);
   --el-color-primary: var(--primary-color);
-  --el-color-primary-dark-2: var(--primary-color);
+  --el-color-primary-dark-2: var(--primary-hover);
   @each $level in 3, 5, 7, 8, 9 {
     --el-color-primary-light-#{$level}: color-mix(in srgb, var(--primary-color), var(--card-bg) #{$level * 10%});
   }
 
   &.dark {
     --primary-color: var(--accent-on-dark);
+    --primary-light: color-mix(in srgb, var(--accent-on-dark) 18%, var(--card-bg));
   }
 
   .el-radio-button {
-    --el-radio-button-checked-bg-color: var(--accent-source);
-    --el-radio-button-checked-text-color: var(--accent-ink);
+    --el-radio-button-checked-bg-color: var(--primary-fill);
+    --el-radio-button-checked-text-color: var(--primary-button-text);
   }
 }

@@ -137,6 +137,10 @@ export const useAppStore = defineStore("app", () => {
     } else {
       document.documentElement.classList.remove("dark");
     }
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute("content", actualTheme === "dark" ? "#161a22" : "#f6f7f9");
+    }
   };
 
   // 应用主题到 DOM
@@ -260,16 +264,15 @@ export const useAppStore = defineStore("app", () => {
     saveAutoScroll();
   };
 
-  // 设置并保存消息区与发送区布局
-  const setContentLayout = (value: ContentLayout) => {
-    contentLayout.value = value;
-    localStorage.setItem("mqtt-client-content-layout", value);
+  // 设置并保存消息区与发送区布局（当前仅支持左右分栏）
+  const setContentLayout = (_value: ContentLayout) => {
+    contentLayout.value = "horizontal";
+    localStorage.setItem("mqtt-client-content-layout", "horizontal");
   };
 
-  // 初始化布局设置，默认使用左右布局
+  // 初始化布局设置，统一使用左右分栏
   const initContentLayout = () => {
-    const stored = localStorage.getItem("mqtt-client-content-layout");
-    contentLayout.value = stored === "vertical" ? "vertical" : "horizontal";
+    contentLayout.value = "horizontal";
   };
 
   const initAppSettings = async () => {

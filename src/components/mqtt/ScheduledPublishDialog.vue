@@ -258,6 +258,7 @@
 import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
+import { useAppStore } from '@/stores/app'
 import { ElMessage } from 'element-plus'
 import { Position, Loading, SuccessFilled } from '@element-plus/icons-vue'
 import {
@@ -269,6 +270,7 @@ import { usePublishPipeline } from '@/composables/usePublishPipeline'
 import VirtualList from '@/components/common/VirtualList.vue'
 
 const { t } = useI18n()
+const appStore = useAppStore()
 
 const props = defineProps<{
   visible: boolean
@@ -468,7 +470,8 @@ function getOrderedCommands(): CommandTemplate[] {
 // 添加日志
 function addLog(topic: string, payload: string, status: 'success' | 'error', message?: string) {
   const now = new Date()
-  const time = now.toLocaleTimeString('zh-CN', { hour12: false })
+  const locale = typeof appStore.getDateLocale === 'function' ? appStore.getDateLocale() : 'en-US'
+  const time = now.toLocaleTimeString(locale, { hour12: false })
   logs.value = [...logs.value.slice(-99), { id: ++nextLogId, time, topic, payload, status, message }]
   
   // 滚动到底部
@@ -700,7 +703,7 @@ function handleClose() {
 }
 
 .section-title {
-  font-size: 14px;
+  font-size: var(--font-size-base);
   font-weight: 600;
   color: var(--app-text-color);
 }
@@ -770,7 +773,7 @@ function handleClose() {
 }
 
 .command-name {
-  font-size: 14px;
+  font-size: var(--font-size-base);
   font-weight: 500;
   color: var(--app-text-color);
   overflow: hidden;
@@ -811,7 +814,7 @@ function handleClose() {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-family: 'Fira Code', 'Consolas', monospace;
+    font-family: var(--app-font-mono);
   }
 }
 
@@ -835,8 +838,8 @@ function handleClose() {
   flex-direction: row;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
-  font-weight: 500;
+  font-size: var(--font-size-lg);
+  font-weight: 600;
   color: var(--status-connected);
   margin-bottom: 16px;
   white-space: nowrap;
@@ -891,11 +894,11 @@ function handleClose() {
   }
 
   code {
-    font-family: 'Fira Code', 'Consolas', monospace;
-    font-size: 12px;
-    background-color: var(--sidebar-hover);
+    font-family: var(--app-font-mono);
+    font-size: var(--font-size-sm);
+    background-color: var(--surface-subtle);
     padding: 2px 6px;
-    border-radius: 4px;
+    border-radius: var(--app-badge-radius);
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -924,7 +927,8 @@ function handleClose() {
 
 .log-time {
   color: var(--app-text-secondary);
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--app-font-mono);
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
@@ -939,15 +943,15 @@ function handleClose() {
 .log-payload {
   margin-left: 8px;
   padding: 4px 8px;
-  background-color: var(--sidebar-hover);
-  border-radius: 4px;
+  background-color: var(--surface-subtle);
+  border-radius: var(--app-badge-radius);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  
+
   code {
-    font-family: 'Fira Code', 'Consolas', monospace;
-    font-size: 11px;
+    font-family: var(--app-font-mono);
+    font-size: var(--font-size-xs);
     color: var(--app-text-secondary);
   }
 }

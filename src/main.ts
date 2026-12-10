@@ -14,6 +14,7 @@ import "element-plus/theme-chalk/dark/css-vars.css";
 // Element Plus 消息框样式（API调用的组件需要手动导入样式）
 import "element-plus/theme-chalk/el-message-box.css";
 import "element-plus/theme-chalk/el-message.css";
+import "element-plus/theme-chalk/el-notification.css";
 import "element-plus/theme-chalk/el-overlay.css";
 
 // 全局样式

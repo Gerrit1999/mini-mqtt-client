@@ -461,7 +461,7 @@ async function handleSubmit() {
 }
 
 .payload-editor {
-  font-family: 'Fira Code', 'Consolas', monospace;
+  font-family: var(--app-font-mono);
 
   &.has-error {
     :deep(.el-textarea__inner) {

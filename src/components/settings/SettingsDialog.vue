@@ -50,7 +50,7 @@
           <input
             id="settings-accent"
             type="color"
-            :value="currentAccent || '#5345c9'"
+            :value="currentAccent || '#1d5fd1'"
             @input="setAccent(($event.target as HTMLInputElement).value)"
           />
           <el-button size="small" text :disabled="!currentAccent" @click="setAccent('')">
@@ -70,31 +70,15 @@
           @change="(val: string | number | boolean | undefined) => handleLocaleChange(val as Locale)"
           class="theme-radio-group"
         >
-          <el-radio-button value="zh-CN">
+          <el-radio-button value="zh-CN" @click="retryLocaleIfNeeded('zh-CN')">
             {{ $t('settings.language.zhCN') }}
           </el-radio-button>
-          <el-radio-button value="en-US">
+          <el-radio-button value="en-US" @click="retryLocaleIfNeeded('en-US')">
             {{ $t('settings.language.enUS') }}
           </el-radio-button>
-          <el-radio-button value="auto">
-            <el-icon><Platform /></el-icon>
+          <el-radio-button value="auto" @click="retryLocaleIfNeeded('auto')">
+            <el-icon aria-hidden="true"><Platform /></el-icon>
             {{ $t('settings.language.auto') }}
-          </el-radio-button>
-        </el-radio-group>
-      </div>
-
-      <!-- 内容布局 -->
-      <div v-show="activeGroup === 'general'" class="setting-section">
-        <div class="setting-header">
-          <div class="setting-title">{{ $t('settings.layout.title') }}</div>
-          <div class="setting-desc">{{ $t('settings.layout.desc') }}</div>
-        </div>
-        <el-radio-group v-model="currentContentLayout" class="theme-radio-group">
-          <el-radio-button value="horizontal">
-            {{ $t('settings.layout.horizontal') }}
-          </el-radio-button>
-          <el-radio-button value="vertical">
-            {{ $t('settings.layout.vertical') }}
           </el-radio-button>
         </el-radio-group>
       </div>
@@ -109,6 +93,7 @@
           <span class="setting-label setting-label--compact">{{ $t('settings.messages.limit') }}</span>
           <el-input-number
             v-model="currentMessageLimit"
+            :aria-label="$t('settings.messages.limit')"
             :min="MESSAGE_LIMIT_MIN"
             :max="MESSAGE_LIMIT_MAX"
             :step="100"
@@ -121,6 +106,7 @@
           <span class="setting-label setting-label--compact">{{ $t('settings.messages.retentionDays') }}</span>
           <el-input-number
             v-model="currentMessageRetentionDays"
+            :aria-label="$t('settings.messages.retentionDays')"
             :min="MESSAGE_RETENTION_DAYS_MIN"
             :max="MESSAGE_RETENTION_DAYS_MAX"
             :step="1"
@@ -134,6 +120,7 @@
           <span class="setting-label setting-label--compact">{{ $t('settings.messages.retentionCount') }}</span>
           <el-input-number
             v-model="currentMessageRetentionCount"
+            :aria-label="$t('settings.messages.retentionCount')"
             :min="MESSAGE_RETENTION_COUNT_MIN"
             :max="MESSAGE_RETENTION_COUNT_MAX"
             :step="1000"
@@ -165,6 +152,7 @@
           <span class="setting-label setting-label--compact">{{ $t('settings.mqtt.packetSizeLimit') }}</span>
           <el-input-number
             v-model="currentMqttPacketSizeLimitKb"
+            :aria-label="$t('settings.mqtt.packetSizeLimit')"
             :min="MQTT_PACKET_SIZE_LIMIT_MIN"
             :max="MQTT_PACKET_SIZE_LIMIT_MAX"
             :step="256"
@@ -178,20 +166,33 @@
 
       <!-- 数据存储设置 -->
       <div v-show="activeGroup === 'storage'" class="setting-section">
-        <div class="setting-header">
-          <div class="setting-title">{{ $t('settings.storage.title') }}</div>
-          <div class="setting-desc">{{ $t('settings.storage.desc') }}</div>
-        </div>
-        <div class="path-group">
-          <el-input :model-value="currentDataPath" readonly size="small" class="path-input" />
-          <div class="action-group">
-            <el-tooltip :content="$t('settings.storage.changeLocation')" placement="top">
-              <el-button size="small" :icon="FolderOpened" @click="handleSelectFolder" />
-            </el-tooltip>
-            <el-tooltip :content="$t('settings.storage.copyPath')" placement="top">
-              <el-button size="small" :icon="CopyDocument" @click="handleCopyPath" />
-            </el-tooltip>
+        <div class="setting-section-head">
+          <div class="setting-header">
+            <div class="setting-title">{{ $t('settings.storage.title') }}</div>
+            <div class="setting-desc">{{ $t('settings.storage.desc') }}</div>
           </div>
+          <div class="action-group">
+            <el-button
+              size="small"
+              :icon="FolderOpened"
+              @click="handleSelectFolder"
+            >
+              {{ $t('settings.storage.changeLocation') }}
+            </el-button>
+          </div>
+        </div>
+        <div class="path-chip">
+          <code class="path-chip-text" :title="currentDataPath">{{ currentDataPath }}</code>
+          <el-tooltip :content="$t('settings.storage.copyPath')" placement="top">
+            <el-button
+              size="small"
+              text
+              :icon="CopyDocument"
+              :aria-label="$t('settings.storage.copyPath')"
+              class="path-chip-copy"
+              @click="handleCopyPath"
+            />
+          </el-tooltip>
         </div>
         <el-alert
           v-if="newDataPath"
@@ -208,19 +209,30 @@
 
       <!-- 日志设置 -->
       <div v-show="activeGroup === 'storage'" class="setting-section">
-        <div class="setting-header">
-          <div class="setting-title">{{ $t('settings.log.title') }}</div>
-          <div class="setting-desc">{{ $t('settings.log.desc') }}</div>
-        </div>
-        <div class="path-group">
-          <el-input :model-value="logPath" readonly size="small" class="path-input" />
+        <div class="setting-section-head">
+          <div class="setting-header">
+            <div class="setting-title">{{ $t('settings.log.title') }}</div>
+            <div class="setting-desc">{{ $t('settings.log.desc') }}</div>
+          </div>
           <div class="action-group">
-            <el-tooltip :content="$t('settings.log.openDir')" placement="top">
-              <el-button size="small" :icon="FolderOpened" @click="handleOpenLogFolder" />
+            <el-tooltip :content="logPath" :disabled="!logPath" placement="top">
+              <el-button
+                size="small"
+                :icon="FolderOpened"
+                @click="handleOpenLogFolder"
+              >
+                {{ $t('settings.log.openDir') }}
+              </el-button>
             </el-tooltip>
-            <el-tooltip :content="$t('settings.log.clear')" placement="top">
-              <el-button size="small" :icon="Delete" type="danger" plain @click="handleClearLogs" />
-            </el-tooltip>
+            <el-button
+              size="small"
+              :icon="Delete"
+              type="danger"
+              plain
+              @click="handleClearLogs"
+            >
+              {{ $t('settings.log.clear') }}
+            </el-button>
           </div>
         </div>
       </div>
@@ -286,7 +298,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { invoke } from '@tauri-apps/api/core'
 import { revealItemInDir } from '@tauri-apps/plugin-opener'
 import { getVersion } from '@tauri-apps/api/app'
-import { useAppStore, type ContentLayout, type Theme, type Locale } from '@/stores/app'
+import { useAppStore, type Theme, type Locale } from '@/stores/app'
+import { getActualLocale } from '@/i18n'
 import { useMqttStore } from '@/stores/mqtt'
 import { useMessageStore } from '@/stores/message'
 import { useUpdaterStore } from '@/stores/updater'
@@ -332,12 +345,9 @@ const dialogVisible = computed({
 // 状态
 const saving = ref(false)
 const currentTheme = ref<Theme>('light')
-const originalTheme = ref<Theme>('light')
 const currentAccent = ref('')
 const currentLocale = ref<Locale>('auto')
-const originalLocale = ref<Locale>('auto')
-const currentContentLayout = ref<ContentLayout>('horizontal')
-const originalContentLayout = ref<ContentLayout>('horizontal')
+const localeUpdating = ref(false)
 const currentMessageLimit = ref(1000)
 const originalMessageLimit = ref(1000)
 const currentMqttPacketSizeLimitKb = ref(1024)
@@ -356,12 +366,9 @@ const currentAutoDownload = ref(updater.autoDownload)
 const originalAutoDownload = ref(updater.autoDownload)
 const cleaningMessages = ref(false)
 
-// 是否有更改
+// 是否有更改（主题与语言切换立即生效，不依赖底部保存按钮）
 const hasChanges = computed(() => {
-  return currentTheme.value !== originalTheme.value || 
-         currentAccent.value !== appStore.accentColor ||
-         currentLocale.value !== originalLocale.value ||
-         currentContentLayout.value !== originalContentLayout.value ||
+  return currentAccent.value !== appStore.accentColor ||
          currentMessageLimit.value !== originalMessageLimit.value ||
          currentMqttPacketSizeLimitKb.value !== originalMqttPacketSizeLimitKb.value ||
          currentMessageRetentionDays.value !== originalMessageRetentionDays.value ||
@@ -371,7 +378,7 @@ const hasChanges = computed(() => {
          newDataPath.value !== ''
 })
 useUpdateProtection('settings', () => props.visible && hasChanges.value ? JSON.stringify([
-  currentTheme.value, currentAccent.value, currentLocale.value, currentContentLayout.value, currentMessageLimit.value,
+  currentAccent.value, currentMessageLimit.value,
   currentMqttPacketSizeLimitKb.value, currentMessageRetentionDays.value, currentMessageRetentionCount.value,
   currentAutoCheck.value, currentAutoDownload.value, newDataPath.value,
 ]) : false)
@@ -380,12 +387,8 @@ useUpdateProtection('settings', () => props.visible && hasChanges.value ? JSON.s
 async function loadSettings() {
   activeGroup.value = 'general'
   currentTheme.value = appStore.theme
-  originalTheme.value = appStore.theme
   currentAccent.value = appStore.accentColor
   currentLocale.value = appStore.locale
-  originalLocale.value = appStore.locale
-  currentContentLayout.value = appStore.contentLayout
-  originalContentLayout.value = appStore.contentLayout
   currentMessageLimit.value = appStore.messageLimit
   originalMessageLimit.value = appStore.messageLimit
   currentMqttPacketSizeLimitKb.value = appStore.mqttPacketSizeLimitKb
@@ -449,9 +452,28 @@ function setAccent(color: string) {
   appStore.previewAccentColor(color)
 }
 
-// 语言变化
-function handleLocaleChange(locale: Locale) {
-  appStore.setLocale(locale)
+// 语言变化（立即生效并持久化）
+async function handleLocaleChange(locale: Locale) {
+  localeUpdating.value = true
+  try {
+    await appStore.setLocale(locale)
+    if (appStore.locale === locale && appStore.actualLocale !== getActualLocale(locale)) {
+      ElMessage.error(t('errors.loadFailed'))
+    }
+  } finally {
+    localeUpdating.value = false
+  }
+}
+
+function retryLocaleIfNeeded(locale: Locale) {
+  if (
+    !localeUpdating.value &&
+    currentLocale.value === locale &&
+    appStore.locale === locale &&
+    appStore.actualLocale !== getActualLocale(locale)
+  ) {
+    void handleLocaleChange(locale)
+  }
 }
 
 // 选择文件夹
@@ -536,7 +558,7 @@ function truncatePath(path: string): string {
   // 显示开头和结尾
   const start = path.substring(0, 15)
   const end = path.substring(path.length - 20)
-  return `${start}...${end}`
+  return `${start}…${end}`
 }
 
 // 保存设置
@@ -582,11 +604,6 @@ async function handleSave() {
       originalMessageLimit.value = settings.message_limit
     }
 
-    if (currentContentLayout.value !== originalContentLayout.value) {
-      appStore.setContentLayout(currentContentLayout.value)
-      originalContentLayout.value = currentContentLayout.value
-    }
-
     if (currentMqttPacketSizeLimitKb.value !== originalMqttPacketSizeLimitKb.value) {
       const settings = await invoke<{ message_limit: number; mqtt_packet_size_limit_kb: number }>(
         'update_mqtt_packet_size_limit',
@@ -621,9 +638,7 @@ async function handleSave() {
     updater.setPreferences({ autoCheck: currentAutoCheck.value, autoDownload: currentAutoDownload.value })
     originalAutoCheck.value = currentAutoCheck.value
     originalAutoDownload.value = currentAutoDownload.value
-    originalTheme.value = currentTheme.value
     if (currentAccent.value !== appStore.accentColor) appStore.saveAccentColor(currentAccent.value)
-    originalLocale.value = currentLocale.value
     newDataPath.value = ''
     dialogVisible.value = false
   } catch (e: any) {
@@ -638,16 +653,6 @@ async function handleSave() {
 // 关闭对话框
 function handleClose() {
   if (currentAccent.value !== appStore.accentColor) setAccent(appStore.accentColor)
-  // 如果主题已更改但未保存，恢复原始主题
-  if (currentTheme.value !== originalTheme.value && !saving.value) {
-    appStore.setTheme(originalTheme.value)
-    currentTheme.value = originalTheme.value
-  }
-  // 如果语言已更改但未保存，恢复原始语言
-  if (currentLocale.value !== originalLocale.value && !saving.value) {
-    appStore.setLocale(originalLocale.value)
-    currentLocale.value = originalLocale.value
-  }
   currentAutoCheck.value = originalAutoCheck.value
   currentAutoDownload.value = originalAutoDownload.value
   newDataPath.value = ''
@@ -741,15 +746,15 @@ async function handleCheckUpdate() {
 }
 
 .setting-title {
-  font-size: 15px;
+  font-size: var(--font-size-lg);
   font-weight: 600;
   color: var(--app-text-color);
 }
 
 .setting-desc {
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   color: var(--app-text-secondary);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .setting-row {
@@ -785,27 +790,55 @@ async function handleCheckUpdate() {
   color: var(--app-text-secondary);
 }
 
-.path-group {
+.setting-section-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  .setting-header {
+    flex: 1;
+    min-width: 180px;
+  }
 }
 
-.path-input {
+.path-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 4px 2px 10px;
+  border: 1px solid var(--app-border-color);
+  border-radius: var(--app-control-radius);
+  background: var(--hover-bg);
+  min-height: 30px;
+}
+
+.path-chip-text {
   flex: 1;
   min-width: 0;
-  
-  :deep(input) {
-    font-family: 'Fira Code', 'Consolas', monospace;
-    font-size: 12px;
-  }
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-sm);
+  color: var(--app-text-secondary);
+}
+
+.path-chip-copy {
+  flex-shrink: 0;
 }
 
 .action-group {
   display: flex;
   align-items: center;
-  gap: 0px;
+  gap: 6px;
   flex-shrink: 0;
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
 .migrate-alert {
@@ -853,7 +886,7 @@ async function handleCheckUpdate() {
   cursor: pointer;
 }
 
-@media (max-width: 660px) {
+@media (max-width: 768px) {
   :global(.settings-dialog .el-dialog__body) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
