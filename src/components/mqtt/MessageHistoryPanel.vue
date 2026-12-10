@@ -1012,9 +1012,11 @@ defineExpose({
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  row-gap: 6px;
+  column-gap: 10px;
   min-height: var(--panel-header-height);
   padding: 6px 14px;
   background-color: var(--app-bg-color);
@@ -1025,8 +1027,10 @@ defineExpose({
 .panel-title-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 .panel-title {
@@ -1055,6 +1059,7 @@ defineExpose({
 
 .header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;

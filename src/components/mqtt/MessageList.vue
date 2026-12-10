@@ -839,9 +839,11 @@ async function handleExportCommand(command: string): Promise<void> {
 
 .panel-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  row-gap: 8px;
+  column-gap: 10px;
   min-height: var(--panel-header-height);
   padding: 6px 14px;
   background-color: var(--app-bg-color);
@@ -852,8 +854,10 @@ async function handleExportCommand(command: string): Promise<void> {
 .panel-title-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
+  max-width: 100%;
 }
 
 .panel-title {
@@ -884,9 +888,9 @@ async function handleExportCommand(command: string): Promise<void> {
   display: flex;
   align-items: center;
   gap: 5px;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: flex-end;
 }
 
@@ -1314,7 +1318,7 @@ async function handleExportCommand(command: string): Promise<void> {
   line-height: 1.5;
 }
 
-@container (max-width: 520px) {
+@container (max-width: 780px) {
   .panel-header {
     align-items: flex-start;
     flex-direction: column;

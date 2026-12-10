@@ -1,5 +1,5 @@
 <template>
-  <header class="header">
+  <header class="header" data-tauri-drag-region>
     <button
       type="button"
       class="mobile-menu-btn"
@@ -10,37 +10,51 @@
       <el-icon aria-hidden="true"><Expand /></el-icon>
     </button>
     <template v-if="activeServer">
-      <div class="header-left">
-        <span class="status-pill" :class="`status-pill--${connectionStatus}`">
-          <span class="status-indicator" :class="connectionStatus" aria-hidden="true" />
-          <span class="status-pill__text">{{ statusText }}</span>
+      <div class="header-left" data-tauri-drag-region>
+        <span class="status-pill" :class="`status-pill--${connectionStatus}`" data-tauri-drag-region>
+          <span class="status-indicator" :class="connectionStatus" aria-hidden="true" data-tauri-drag-region />
+          <span class="status-pill__text" data-tauri-drag-region>{{ statusText }}</span>
         </span>
-        <div class="server-details">
-          <div class="server-primary-row">
-            <h1 class="server-name text-ellipsis">{{ activeServer.server.name }}</h1>
-            <span class="server-specs tabular-nums">
-              <span class="server-address">{{ formatServerAddress(activeServer.server) }}</span>
-              <span class="spec-sep" aria-hidden="true">·</span>
-              <span>MQTT {{ displayedProtocolVersion }}</span>
+        <div class="server-details" data-tauri-drag-region>
+          <div class="server-primary-row" data-tauri-drag-region>
+            <h1 class="server-name text-ellipsis" data-tauri-drag-region>{{ activeServer.server.name }}</h1>
+            <span class="server-specs tabular-nums" data-tauri-drag-region>
+              <span class="server-address" data-tauri-drag-region>{{ formatServerAddress(activeServer.server) }}</span>
+              <span class="spec-sep" aria-hidden="true" data-tauri-drag-region>·</span>
+              <span data-tauri-drag-region>MQTT {{ displayedProtocolVersion }}</span>
               <template v-if="activeServer.server.use_tls">
-                <span class="spec-sep" aria-hidden="true">·</span>
-                <span class="spec-tls">TLS</span>
+                <span class="spec-sep" aria-hidden="true" data-tauri-drag-region>·</span>
+                <span class="spec-tls" data-tauri-drag-region>TLS</span>
               </template>
-              <span class="spec-sep" aria-hidden="true">·</span>
-              <span>{{ activeServer.server.keep_alive }}s</span>
+              <span class="spec-sep" aria-hidden="true" data-tauri-drag-region>·</span>
+              <span data-tauri-drag-region>{{ activeServer.server.keep_alive }}s</span>
             </span>
           </div>
           <span
             v-if="connectionStatus === 'reconnecting' && reconnectDetail"
             class="reconnect-detail"
             :title="localizedConnectionError"
+            data-tauri-drag-region
           >
             {{ reconnectDetail }}
           </span>
         </div>
       </div>
+    </template>
 
-      <div class="header-controls">
+    <template v-else>
+      <div class="header-empty" data-tauri-drag-region>
+        <h1 class="header-empty__title" data-tauri-drag-region>
+          {{ hasServers ? $t('header.selectServerTitle') : $t('header.noServerTitle') }}
+        </h1>
+        <span class="header-empty__hint" data-tauri-drag-region>
+          {{ hasServers ? $t('header.selectServerHint') : $t('header.noServerHint') }}
+        </span>
+      </div>
+    </template>
+
+    <div class="header-right" data-tauri-drag-region>
+      <div v-if="activeServer" class="header-controls">
         <el-button
           v-if="connectionStatus === 'disconnected' || connectionStatus === 'error'"
           type="primary"
@@ -65,18 +79,14 @@
           {{ $t('header.connecting') }}
         </el-button>
       </div>
-    </template>
-
-    <template v-else>
-      <div class="header-empty">
-        <h1 class="header-empty__title">
-          {{ hasServers ? $t('header.selectServerTitle') : $t('header.noServerTitle') }}
-        </h1>
-        <span class="header-empty__hint">
-          {{ hasServers ? $t('header.selectServerHint') : $t('header.noServerHint') }}
-        </span>
-      </div>
-    </template>
+      <span
+        v-if="activeServer"
+        class="window-controls-sep"
+        aria-hidden="true"
+        data-tauri-drag-region
+      />
+      <WindowControls />
+    </div>
   </header>
 </template>
 
@@ -89,6 +99,7 @@ import {
   SwitchButton,
 } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
+import WindowControls from "./WindowControls.vue";
 import { useServerStore } from "@/stores/server";
 import { useMqttStore } from "@/stores/mqtt";
 import type { MqttServer } from "@/types/mqtt";
@@ -234,11 +245,12 @@ const handleDisconnect = async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
+  padding: 0 0 0 20px;
   height: 100%;
   background-color: var(--card-bg);
   border-bottom: 1px solid var(--app-border-color);
   gap: 16px;
+  user-select: none;
 }
 
 .header-left {
@@ -346,10 +358,26 @@ const handleDisconnect = async () => {
   line-height: 1.3;
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  flex-shrink: 0;
+}
+
 .header-controls {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding-right: 12px;
+  flex-shrink: 0;
+}
+
+.window-controls-sep {
+  width: 1px;
+  height: 18px;
+  background-color: var(--app-border-color);
+  margin-right: 4px;
   flex-shrink: 0;
 }
 
@@ -401,7 +429,7 @@ const handleDisconnect = async () => {
   }
 
   .header {
-    padding: 0 12px;
+    padding: 0 0 0 12px;
     gap: 8px;
   }
 

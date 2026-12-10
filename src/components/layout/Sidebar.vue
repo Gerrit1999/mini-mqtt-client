@@ -1,10 +1,10 @@
 <template>
   <aside class="sidebar">
-    <!-- 顶部品牌与主题切换 -->
-    <div class="sidebar-header">
-      <div class="logo">
-        <span class="logo-bar" aria-hidden="true" />
-        <span class="logo-text">MQTT Client</span>
+    <!-- 顶部品牌与主题切换（支持窗口拖拽） -->
+    <div class="sidebar-header" data-tauri-drag-region>
+      <div class="logo" data-tauri-drag-region>
+        <span class="logo-bar" aria-hidden="true" data-tauri-drag-region />
+        <span class="logo-text" data-tauri-drag-region>MQTT Client</span>
         <button
           type="button"
           class="version-tag tabular-nums"
@@ -990,6 +990,7 @@ defineExpose({
   justify-content: space-between;
   gap: 8px;
   flex-shrink: 0;
+  user-select: none;
 }
 
 .logo {

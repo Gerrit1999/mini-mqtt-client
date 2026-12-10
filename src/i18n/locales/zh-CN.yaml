@@ -22,6 +22,12 @@ header:
   disconnect: 断开
   connecting: 连接中
   settings: 设置
+  window:
+    controls: 窗口控制
+    minimize: 最小化
+    maximize: 最大化
+    restore: 还原
+    close: 关闭
   noServerTitle: 准备开始 MQTT 调试
   noServerHint: 先添加一个 Broker 服务器连接，即可订阅主题与收发消息
   selectServerTitle: 选择一个服务器开始调试

@@ -22,6 +22,12 @@ header:
   disconnect: Disconnect
   connecting: Connecting
   settings: Settings
+  window:
+    controls: Window controls
+    minimize: Minimize
+    maximize: Maximize
+    restore: Restore
+    close: Close
   noServerTitle: Ready to debug MQTT
   noServerHint: Add a broker connection to subscribe to topics and exchange messages
   selectServerTitle: Select a broker to start debugging
