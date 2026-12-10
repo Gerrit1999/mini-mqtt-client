@@ -1,8 +1,12 @@
 <template>
-  <div class="message-payload" :class="{ preview, expanded: !preview, 'full-preview': isFormattedJsonPreview }">
+  <div
+    class="message-payload"
+    :class="{ preview, expanded: !preview, 'full-preview': isFormattedJsonPreview }"
+    @click="handlePayloadClick"
+  >
     <!-- JSON 格式 -->
     <div v-if="effectiveFormat === 'json'" class="payload-content json-content">
-      <pre v-if="highlightRegex" v-html="highlightText(displayJson)" />
+      <pre v-if="renderedJson.hasAnnotations" v-html="renderedJson.html" />
       <pre v-else>{{ displayJson }}</pre>
     </div>
 
@@ -38,21 +42,49 @@
 
     <!-- 纯文本格式 -->
     <div v-else class="payload-content text-content">
-      <pre
-        v-if="highlightRegex"
-        v-html="highlightText(preview ? previewDisplayPayload : detailDisplayPayload)"
-      />
-      <pre v-else>{{ preview ? previewDisplayPayload : detailDisplayPayload }}</pre>
+      <pre v-if="renderedText.hasAnnotations" v-html="renderedText.html" />
+      <pre v-else>{{ displayText }}</pre>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="timestampTooltip"
+        ref="tooltipEl"
+        role="tooltip"
+        class="payload-timestamp-tooltip"
+        :class="`is-${timestampTooltip.placement}`"
+        :style="tooltipStyle"
+        @click.stop
+      >
+        <div class="payload-timestamp-tooltip__primary">
+          <span class="payload-timestamp-tooltip__time">{{ timestampTooltip.formatted.local }}</span>
+          <span class="payload-timestamp-tooltip__offset">{{ timestampTooltip.formatted.offset }}</span>
+          <span class="payload-timestamp-tooltip__unit">{{ timestampTooltip.formatted.unitLabel }}</span>
+        </div>
+        <div
+          v-if="!timestampTooltip.formatted.isUtc"
+          class="payload-timestamp-tooltip__secondary"
+        >
+          <span class="payload-timestamp-tooltip__utc-label">UTC</span>
+          <span>{{ timestampTooltip.formatted.utc }}</span>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { parse as parseLosslessJson, stringify as stringifyLosslessJson } from "lossless-json";
-import { computed } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import type { PayloadFormat } from "@/types/mqtt";
 import { buildMessageSearchRegex, highlightMessageText } from "@/utils/messageSearch";
 import { detectPayloadFormat, encodePayload } from "@/utils/payloadCodec";
+import {
+  formatReadableTimestamp,
+  parsePayloadTimestamp,
+  renderAnnotatedPayloadHtml,
+  type FormattedTimestamp,
+} from "@/utils/payloadTimestamp";
 
 const props = defineProps<{
   payload: string | Uint8Array | undefined;
@@ -163,6 +195,185 @@ const detailDisplayPayload = computed(() => {
   // 在换行符前添加 ↵ 符号标记原始换行位置
   return str.replace(/\r?\n/g, '↵$&');
 });
+
+const displayText = computed(() =>
+  props.preview ? previewDisplayPayload.value : detailDisplayPayload.value
+);
+
+const renderedJson = computed(() =>
+  renderAnnotatedPayloadHtml(displayJson.value, {
+    highlightRegex: highlightRegex.value,
+    scanLimit: props.preview ? PREVIEW_LENGTH : undefined,
+    maxTimestamps: props.preview ? 64 : 512,
+    detectTimestamps: true,
+  })
+);
+
+const renderedText = computed(() =>
+  renderAnnotatedPayloadHtml(displayText.value, {
+    highlightRegex: highlightRegex.value,
+    scanLimit: props.preview ? PREVIEW_LENGTH : undefined,
+    maxTimestamps: props.preview ? 64 : 512,
+    detectTimestamps: true,
+  })
+);
+
+interface ActiveTimestampTooltip {
+  formatted: FormattedTimestamp;
+  left: number;
+  top: number;
+  placement: "top" | "bottom";
+}
+
+const tooltipEl = ref<HTMLElement | null>(null);
+const timestampTooltip = ref<ActiveTimestampTooltip | null>(null);
+let activeTimestampEl: HTMLElement | null = null;
+let dismissListenersAttached = false;
+let tooltipPositionGeneration = 0;
+
+const tooltipStyle = computed(() => {
+  const tip = timestampTooltip.value;
+  if (!tip) return {};
+  return {
+    left: `${tip.left}px`,
+    top: `${tip.top}px`,
+  };
+});
+
+function handleOutsideMouseDown(event: MouseEvent) {
+  const target = event.target as Node | null;
+  if (!target) return;
+  if (activeTimestampEl?.contains(target) || tooltipEl.value?.contains(target)) {
+    return;
+  }
+  hideTimestampTooltip();
+}
+
+function handleWindowKeyDown(event: KeyboardEvent) {
+  if (event.key === "Escape") {
+    hideTimestampTooltip();
+  }
+}
+
+function attachDismissListeners() {
+  if (dismissListenersAttached || typeof window === "undefined") return;
+  dismissListenersAttached = true;
+  document.addEventListener("mousedown", handleOutsideMouseDown, true);
+  window.addEventListener("keydown", handleWindowKeyDown);
+  window.addEventListener("scroll", hideTimestampTooltip, true);
+  window.addEventListener("resize", hideTimestampTooltip);
+}
+
+function detachDismissListeners() {
+  if (!dismissListenersAttached || typeof window === "undefined") return;
+  dismissListenersAttached = false;
+  document.removeEventListener("mousedown", handleOutsideMouseDown, true);
+  window.removeEventListener("keydown", handleWindowKeyDown);
+  window.removeEventListener("scroll", hideTimestampTooltip, true);
+  window.removeEventListener("resize", hideTimestampTooltip);
+}
+
+function hideTimestampTooltip() {
+  tooltipPositionGeneration++;
+  activeTimestampEl?.classList.remove("is-active");
+  activeTimestampEl = null;
+  timestampTooltip.value = null;
+  detachDismissListeners();
+}
+
+async function adjustTooltipPosition(anchorRect: DOMRect) {
+  const generation = ++tooltipPositionGeneration;
+  await nextTick();
+  if (
+    generation !== tooltipPositionGeneration ||
+    !timestampTooltip.value ||
+    !tooltipEl.value ||
+    typeof window === "undefined"
+  ) {
+    return;
+  }
+
+  const tipRect = tooltipEl.value.getBoundingClientRect();
+  if (tipRect.width <= 0 || tipRect.height <= 0) return;
+
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const padding = 8;
+
+  let placement = timestampTooltip.value.placement;
+  if (
+    placement === "top" &&
+    anchorRect.top - tipRect.height - 8 < padding &&
+    anchorRect.bottom + tipRect.height + 8 <= viewportHeight - padding
+  ) {
+    placement = "bottom";
+  }
+
+  const halfWidth = tipRect.width / 2;
+  const minLeft = padding + halfWidth;
+  const maxLeft = Math.max(minLeft, viewportWidth - padding - halfWidth);
+  const clampedLeft = Math.min(
+    Math.max(anchorRect.left + anchorRect.width / 2, minLeft),
+    maxLeft
+  );
+
+  timestampTooltip.value = {
+    ...timestampTooltip.value,
+    placement,
+    left: clampedLeft,
+    top: placement === "top" ? anchorRect.top - 8 : anchorRect.bottom + 8,
+  };
+}
+
+function handlePayloadClick(event: MouseEvent) {
+  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>(
+    ".payload-timestamp"
+  );
+  if (!target) {
+    if (activeTimestampEl) hideTimestampTooltip();
+    return;
+  }
+
+  const selection = typeof window !== "undefined" ? window.getSelection() : null;
+  if (selection && !selection.isCollapsed) {
+    return;
+  }
+
+  event.stopPropagation();
+
+  if (target === activeTimestampEl && timestampTooltip.value) {
+    hideTimestampTooltip();
+    return;
+  }
+
+  const raw = target.dataset.ts;
+  if (!raw) return;
+  const parsed = parsePayloadTimestamp(raw);
+  if (!parsed) return;
+
+  activeTimestampEl?.classList.remove("is-active");
+  activeTimestampEl = target;
+  activeTimestampEl.classList.add("is-active");
+
+  const formatted = formatReadableTimestamp(parsed);
+  const rect = target.getBoundingClientRect();
+  const placement: "top" | "bottom" = rect.top < 72 ? "bottom" : "top";
+  timestampTooltip.value = {
+    formatted,
+    left: rect.left + rect.width / 2,
+    top: placement === "top" ? rect.top - 8 : rect.bottom + 8,
+    placement,
+  };
+  attachDismissListeners();
+  void adjustTooltipPosition(rect);
+}
+
+watch(
+  () => [props.payload, props.payloadType, props.formatJson, props.preview],
+  hideTimestampTooltip
+);
+
+onBeforeUnmount(hideTimestampTooltip);
 
 function highlightText(text: string): string {
   return highlightMessageText(text, highlightRegex.value, props.preview ? PREVIEW_LENGTH : undefined);
@@ -340,7 +551,87 @@ defineExpose({
   padding: 0 1px;
 }
 
+:deep(.payload-timestamp) {
+  border-bottom: 1px dashed color-mix(in srgb, currentColor 75%, transparent);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover,
+  &.is-active {
+    background-color: var(--primary-light);
+    border-bottom-color: currentColor;
+  }
+}
+
 .raw-text {
   color: var(--app-text-secondary);
+}
+</style>
+
+<style lang="scss">
+.payload-timestamp-tooltip {
+  position: fixed;
+  z-index: 9999;
+  user-select: text;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background-color: var(--card-bg, #ffffff);
+  color: var(--app-text-color, #27272a);
+  border: 1px solid var(--app-border-color, #e1e1e6);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  font-family: "Fira Code", "JetBrains Mono", "Consolas", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+
+  &.is-top {
+    transform: translate(-50%, -100%);
+  }
+
+  &.is-bottom {
+    transform: translate(-50%, 0);
+  }
+}
+
+html.dark .payload-timestamp-tooltip {
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.payload-timestamp-tooltip__primary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.payload-timestamp-tooltip__time {
+  font-weight: 600;
+}
+
+.payload-timestamp-tooltip__offset {
+  font-size: 11px;
+  color: var(--app-text-secondary, #64646e);
+}
+
+.payload-timestamp-tooltip__unit {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 0 5px;
+  border-radius: 4px;
+  background-color: var(--primary-light, #edebff);
+  color: var(--primary-color, #5345c9);
+}
+
+.payload-timestamp-tooltip__secondary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--app-text-secondary, #64646e);
+}
+
+.payload-timestamp-tooltip__utc-label {
+  font-weight: 600;
 }
 </style>
