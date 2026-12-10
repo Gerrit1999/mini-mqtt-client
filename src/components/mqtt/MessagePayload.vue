@@ -6,7 +6,58 @@
   >
     <!-- JSON 格式 -->
     <div v-if="effectiveFormat === 'json'" class="payload-content json-content">
-      <pre v-if="renderedJson.hasAnnotations" v-html="renderedJson.html" />
+      <div v-if="foldDocument" class="json-fold-view">
+        <div
+          v-for="row in visibleJsonRows"
+          :key="row.lineIndex"
+          class="json-fold-line"
+          :class="{ 'is-foldable': Boolean(row.block), 'is-collapsed': row.collapsed }"
+        >
+          <button
+            v-if="row.block"
+            type="button"
+            class="json-fold-toggle"
+            :aria-expanded="!row.collapsed"
+            :aria-label="row.collapsed ? resolvedFoldLabels.expandBlock : resolvedFoldLabels.collapseBlock"
+            :title="row.collapsed ? resolvedFoldLabels.expandBlock : resolvedFoldLabels.collapseBlock"
+            @click.stop="toggleFold(row.lineIndex)"
+          >
+            <svg
+              class="json-fold-chevron"
+              :class="{ 'is-collapsed': row.collapsed }"
+              viewBox="0 0 12 12"
+              width="10"
+              height="10"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 4.25L6 7.5L9 4.25"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <span v-else class="json-fold-spacer" aria-hidden="true" />
+          <span class="json-fold-code">
+            <span
+              v-if="row.rendered.hasAnnotations"
+              class="json-fold-text"
+              v-html="row.rendered.html"
+            /><span v-else class="json-fold-text">{{ row.text }}</span><template
+              v-if="row.collapsed && row.block"
+            ><button
+                type="button"
+                class="json-fold-placeholder tabular-nums"
+                :aria-label="resolvedFoldLabels.expandBlock"
+                @click.stop="toggleFold(row.lineIndex)"
+              >… {{ formatFoldSummary(row.block) }}</button><span class="json-fold-closing">{{ row.block.closingText }}</span></template>
+          </span>
+        </div>
+      </div>
+      <pre v-else-if="renderedJson.hasAnnotations" v-html="renderedJson.html" />
       <pre v-else>{{ displayJson }}</pre>
     </div>
 
@@ -75,8 +126,14 @@
 
 <script setup lang="ts">
 import { parse as parseLosslessJson, stringify as stringifyLosslessJson } from "lossless-json";
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import type { PayloadFormat } from "@/types/mqtt";
+import {
+  buildVisibleJsonLines,
+  getCollapseAllLines,
+  parseJsonFoldDocument,
+  type JsonFoldBlock,
+} from "@/utils/jsonFold";
 import { buildMessageSearchRegex, highlightMessageText } from "@/utils/messageSearch";
 import { detectPayloadFormat, encodePayload } from "@/utils/payloadCodec";
 import {
@@ -86,16 +143,35 @@ import {
   type FormattedTimestamp,
 } from "@/utils/payloadTimestamp";
 
+export interface JsonFoldLabels {
+  expandBlock: string;
+  collapseBlock: string;
+  formatKeys: (count: number) => string;
+  formatItems: (count: number) => string;
+}
+
 const props = defineProps<{
   payload: string | Uint8Array | undefined;
   preview?: boolean;
   payloadType?: PayloadFormat;
   formatJson?: boolean;
+  foldableJson?: boolean;
+  foldLabels?: JsonFoldLabels;
   highlightKeyword?: string;
   searchMatchCase?: boolean;
   searchWholeWord?: boolean;
   searchUseRegex?: boolean;
 }>();
+
+const resolvedFoldLabels = computed<JsonFoldLabels>(
+  () =>
+    props.foldLabels ?? {
+      expandBlock: "Expand block",
+      collapseBlock: "Collapse block",
+      formatKeys: (count) => `${count} keys`,
+      formatItems: (count) => `${count} items`,
+    }
+);
 
 const PREVIEW_LENGTH = 2048;
 const textDecoder = new TextDecoder();
@@ -155,19 +231,103 @@ const simpleHexPreview = computed(() => {
 });
 
 // JSON 格式化（失败时回退原始文本，避免破坏现有行为）
-const formattedJsonPayload = computed(() => {
+const formattedJsonState = computed(() => {
   if (!props.formatJson || effectiveFormat.value !== "json") {
-    return payloadString.value;
+    return { text: payloadString.value, valid: false };
   }
   try {
     const parsed = parseLosslessJson(payloadString.value, undefined, {
       // Match JSON.parse behavior when object keys are repeated.
       onDuplicateKey: ({ newValue }) => newValue,
     });
-    return stringifyLosslessJson(parsed, undefined, 2) ?? payloadString.value;
+    const text = stringifyLosslessJson(parsed, undefined, 2);
+    return text !== undefined
+      ? { text, valid: true }
+      : { text: payloadString.value, valid: false };
   } catch {
-    return payloadString.value;
+    return { text: payloadString.value, valid: false };
   }
+});
+
+const formattedJsonPayload = computed(() => formattedJsonState.value.text);
+
+const foldDocument = computed(() => {
+  if (
+    !props.foldableJson ||
+    props.preview ||
+    effectiveFormat.value !== "json" ||
+    !props.formatJson ||
+    !formattedJsonState.value.valid
+  ) {
+    return null;
+  }
+  return parseJsonFoldDocument(formattedJsonState.value.text);
+});
+
+const collapsedLines = shallowRef<ReadonlySet<number>>(new Set());
+
+watch(
+  () => [props.payload, props.payloadType, props.formatJson, props.foldableJson],
+  () => {
+    if (collapsedLines.value.size > 0) {
+      collapsedLines.value = new Set();
+    }
+  }
+);
+
+const canFoldJson = computed(() => Boolean(foldDocument.value));
+const hasCollapsedJson = computed(() => collapsedLines.value.size > 0);
+const allNestedCollapsed = computed(() => {
+  const doc = foldDocument.value;
+  if (!doc) return false;
+  const targets = getCollapseAllLines(doc);
+  return targets.length > 0 && targets.every((line) => collapsedLines.value.has(line));
+});
+
+function toggleFold(lineIndex: number) {
+  const doc = foldDocument.value;
+  if (!doc || !doc.blocksByStartLine.has(lineIndex)) return;
+  hideTimestampTooltip();
+  const next = new Set(collapsedLines.value);
+  if (next.has(lineIndex)) {
+    next.delete(lineIndex);
+  } else {
+    next.add(lineIndex);
+  }
+  collapsedLines.value = next;
+}
+
+function collapseAll() {
+  const doc = foldDocument.value;
+  if (!doc) return;
+  hideTimestampTooltip();
+  collapsedLines.value = new Set(getCollapseAllLines(doc));
+}
+
+function expandAll() {
+  if (collapsedLines.value.size === 0) return;
+  hideTimestampTooltip();
+  collapsedLines.value = new Set();
+}
+
+function formatFoldSummary(block: JsonFoldBlock): string {
+  return block.kind === "array"
+    ? resolvedFoldLabels.value.formatItems(block.childCount)
+    : resolvedFoldLabels.value.formatKeys(block.childCount);
+}
+
+const visibleJsonRows = computed(() => {
+  const doc = foldDocument.value;
+  if (!doc) return [];
+  const visible = buildVisibleJsonLines(doc, collapsedLines.value);
+  return visible.map((row) => ({
+    ...row,
+    rendered: renderAnnotatedPayloadHtml(row.text, {
+      highlightRegex: highlightRegex.value,
+      maxTimestamps: 32,
+      detectTimestamps: true,
+    }),
+  }));
 });
 
 // 显示的 payload（用于预览或文本显示）
@@ -410,10 +570,16 @@ function formatOffset(offset: number) {
   return offset.toString(16).toUpperCase().padStart(8, "0");
 }
 
-// 暴露格式类型供外部使用
+// 暴露格式类型与 JSON 折叠控制供外部使用
 defineExpose({
   detectedFormat,
   effectiveFormat,
+  canFoldJson,
+  hasCollapsedJson,
+  allNestedCollapsed,
+  toggleFold,
+  collapseAll,
+  expandAll,
 });
 </script>
 
@@ -475,6 +641,105 @@ defineExpose({
   pre {
     color: var(--msg-publish);
   }
+}
+
+.json-fold-view {
+  color: var(--msg-publish);
+}
+
+.json-fold-line {
+  display: flex;
+  align-items: flex-start;
+  min-height: 1.5em;
+  border-radius: 3px;
+
+  &:hover {
+    background-color: color-mix(in srgb, var(--surface-hover) 55%, transparent);
+  }
+}
+
+.json-fold-toggle,
+.json-fold-spacer {
+  flex-shrink: 0;
+  width: 18px;
+  height: 20px;
+  margin-right: 2px;
+  user-select: none;
+}
+
+.json-fold-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--app-text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+
+  &:hover {
+    background-color: var(--surface-hover);
+    color: var(--app-text-color);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--app-control-focus-ring);
+  }
+}
+
+.json-fold-chevron {
+  transition: transform 140ms ease;
+
+  &.is-collapsed {
+    transform: rotate(-90deg);
+  }
+}
+
+.json-fold-code {
+  flex: 1;
+  min-width: 0;
+}
+
+.json-fold-text {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.json-fold-placeholder {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 4px;
+  padding: 0 6px;
+  height: 17px;
+  border: 1px solid var(--app-border-color);
+  border-radius: var(--app-badge-radius);
+  background-color: var(--card-bg);
+  color: var(--app-text-secondary);
+  font-family: var(--app-font-mono);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+
+  &:hover {
+    background-color: var(--surface-hover);
+    border-color: var(--primary-color);
+    color: var(--app-text-color);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--app-control-focus-ring);
+  }
+}
+
+.json-fold-closing {
+  white-space: pre;
 }
 
 .hex-content {

@@ -337,6 +337,13 @@ messages:
   clearTitle: 清空消息
   copied: 消息已复制
   formatJson: JSON格式化
+  jsonFold:
+    expandAll: 全部展开
+    collapseAll: 全部折叠
+    expandBlock: 展开结构
+    collapseBlock: 折叠结构
+    keys: "{count} 个键"
+    items: "{count} 项"
   countSummary: 当前保留数 / 累计接收数
   loadMore: 加载更早消息
   loadingHistory: 正在加载历史消息

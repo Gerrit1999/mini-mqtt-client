@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, shallowRef, watch } from "vue";
+import { computed, shallowRef, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { CopyDocument, Promotion } from "@element-plus/icons-vue";
+import { CopyDocument, Minus, Plus, Promotion } from "@element-plus/icons-vue";
 import { ElMessage } from "element-plus";
-import MessagePayload from "./MessagePayload.vue";
+import MessagePayload, { type JsonFoldLabels } from "./MessagePayload.vue";
 import { useAppStore } from "@/stores/app";
 import type { MqttMessage, PayloadFormat } from "@/types/mqtt";
 import type { MessageSearchQuery } from "@/utils/messageSearch";
@@ -29,6 +29,21 @@ const appStore = useAppStore();
 
 const detailPayloadFormat = shallowRef<PayloadFormat>("text");
 const detailFormatJson = shallowRef(true);
+const payloadRef = useTemplateRef<InstanceType<typeof MessagePayload>>("payloadRef");
+
+const jsonFoldLabels = computed<JsonFoldLabels>(() => ({
+  expandBlock: t("messages.jsonFold.expandBlock"),
+  collapseBlock: t("messages.jsonFold.collapseBlock"),
+  formatKeys: (count) => t("messages.jsonFold.keys", { count }),
+  formatItems: (count) => t("messages.jsonFold.items", { count }),
+}));
+
+const showJsonFoldControls = computed(
+  () =>
+    detailPayloadFormat.value === "json" &&
+    detailFormatJson.value &&
+    Boolean(payloadRef.value?.canFoldJson)
+);
 
 const detailPayloadFormatOptions = [
   { label: "TEXT", value: "text" },
@@ -100,7 +115,7 @@ defineExpose({
   <el-dialog
     v-model="visible"
     :title="message?.topic || $t('messages.viewPayload')"
-    width="700px"
+    width="760px"
     class="message-detail-dialog"
   >
     <div v-if="message" class="message-detail">
@@ -187,6 +202,30 @@ defineExpose({
               :active-text="$t('messages.formatJson')"
               :aria-label="$t('messages.formatJson')"
             />
+            <el-button-group
+              v-if="showJsonFoldControls"
+              size="small"
+              class="json-fold-actions"
+            >
+              <el-tooltip :content="$t('messages.jsonFold.collapseAll')" placement="top">
+                <el-button
+                  plain
+                  :icon="Minus"
+                  :disabled="Boolean(payloadRef?.allNestedCollapsed)"
+                  :aria-label="$t('messages.jsonFold.collapseAll')"
+                  @click="payloadRef?.collapseAll()"
+                />
+              </el-tooltip>
+              <el-tooltip :content="$t('messages.jsonFold.expandAll')" placement="top">
+                <el-button
+                  plain
+                  :icon="Plus"
+                  :disabled="!payloadRef?.hasCollapsedJson"
+                  :aria-label="$t('messages.jsonFold.expandAll')"
+                  @click="payloadRef?.expandAll()"
+                />
+              </el-tooltip>
+            </el-button-group>
             <el-button size="small" plain :icon="CopyDocument" @click="copyPayload">
               {{ $t("messages.copyPayload") }}
             </el-button>
@@ -196,10 +235,13 @@ defineExpose({
           </div>
         </div>
         <MessagePayload
+          ref="payloadRef"
           :payload="message.payload"
           :preview="false"
           :payload-type="detailPayloadFormat"
           :format-json="detailFormatJson"
+          :foldable-json="detailFormatJson"
+          :fold-labels="jsonFoldLabels"
           :highlight-keyword="highlightQuery?.keyword ?? ''"
           :search-match-case="highlightQuery?.matchCase ?? false"
           :search-whole-word="highlightQuery?.wholeWord ?? false"
@@ -252,6 +294,10 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+.json-fold-actions :deep(.el-button) {
+  padding: 0 7px;
 }
 
 .topic-code {

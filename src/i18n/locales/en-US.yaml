@@ -337,6 +337,13 @@ messages:
   clearTitle: Clear Messages
   copied: Message copied
   formatJson: Format JSON
+  jsonFold:
+    expandAll: Expand All
+    collapseAll: Collapse All
+    expandBlock: Expand block
+    collapseBlock: Collapse block
+    keys: "{count} keys"
+    items: "{count} items"
   countSummary: Current retained / cumulative received
   loadMore: Load older messages
   loadingHistory: Loading message history

@@ -236,3 +236,135 @@ describe("MessagePayload timestamp click tooltip", () => {
     expect(base64Wrapper.findAll(".payload-timestamp")).toHaveLength(0);
   });
 });
+
+describe("MessagePayload foldable JSON detail", () => {
+  const wrappers: Array<ReturnType<typeof mount>> = [];
+
+  function mountPayload(props: InstanceType<typeof MessagePayload>["$props"]) {
+    const wrapper = mount(MessagePayload, { props });
+    wrappers.push(wrapper);
+    return wrapper;
+  }
+
+  afterEach(() => {
+    while (wrappers.length > 0) {
+      wrappers.pop()?.unmount();
+    }
+    document.body.innerHTML = "";
+  });
+
+  const nestedPayload = JSON.stringify({
+    deviceId: "2101",
+    ts: 1710000000123,
+    objects: [
+      {
+        altitude: 111.98,
+        extension: {
+          angle: 136.01205,
+          uavId: "Unknown",
+        },
+      },
+    ],
+  });
+
+  it("folds and unfolds JSON blocks via toggle button and inline summary pill", async () => {
+    const wrapper = mountPayload({
+      payload: nestedPayload,
+      payloadType: "json",
+      formatJson: true,
+      foldableJson: true,
+      preview: false,
+    });
+
+    expect(wrapper.find(".json-fold-view").exists()).toBe(true);
+    expect(wrapper.text()).toContain("136.01205");
+
+    // Find the toggle on the `"extension": {` line
+    const extensionLine = wrapper
+      .findAll(".json-fold-line")
+      .find((line) => line.text().includes('"extension"'))!;
+    expect(extensionLine).toBeDefined();
+
+    await extensionLine.get(".json-fold-toggle").trigger("click");
+    await nextTick();
+
+    expect(wrapper.text()).not.toContain("136.01205");
+    const placeholder = wrapper.get(".json-fold-placeholder");
+    expect(placeholder.text()).toContain("2 keys");
+
+    // Clicking the inline placeholder expands the block back
+    await placeholder.trigger("click");
+    await nextTick();
+    expect(wrapper.text()).toContain("136.01205");
+  });
+
+  it("supports collapseAll and expandAll while keeping top-level keys visible", async () => {
+    const wrapper = mountPayload({
+      payload: nestedPayload,
+      payloadType: "json",
+      formatJson: true,
+      foldableJson: true,
+      preview: false,
+    });
+    const vm = wrapper.vm as any;
+    expect(vm.canFoldJson).toBe(true);
+    expect(vm.hasCollapsedJson).toBe(false);
+
+    vm.collapseAll();
+    await nextTick();
+
+    expect(vm.hasCollapsedJson).toBe(true);
+    expect(vm.allNestedCollapsed).toBe(true);
+    expect(wrapper.text()).toContain('"deviceId"');
+    expect(wrapper.text()).toContain("1 items");
+    expect(wrapper.text()).not.toContain('"altitude"');
+
+    vm.expandAll();
+    await nextTick();
+
+    expect(vm.hasCollapsedJson).toBe(false);
+    expect(wrapper.text()).toContain('"altitude"');
+    expect(wrapper.text()).toContain("136.01205");
+  });
+
+  it("preserves lossless big integers, search highlights, and timestamp tooltips inside foldable JSON", async () => {
+    const wrapper = mountPayload({
+      payload: '{"big":9223372036854775807,"ts":1710000000123,"meta":{"name":"sensor"}}',
+      payloadType: "json",
+      formatJson: true,
+      foldableJson: true,
+      preview: false,
+      highlightKeyword: "sensor",
+    });
+
+    expect(wrapper.find(".json-fold-view").exists()).toBe(true);
+    expect(wrapper.text()).toContain("9223372036854775807");
+    expect(wrapper.get("mark.search-highlight").text()).toBe("sensor");
+
+    await wrapper.get(".payload-timestamp").trigger("click");
+    await nextTick();
+    expect(document.body.querySelector(".payload-timestamp-tooltip")).not.toBeNull();
+  });
+
+  it("falls back to plain pre for invalid JSON or empty containers", () => {
+    const invalid = mountPayload({
+      payload: '{"broken": 1',
+      payloadType: "json",
+      formatJson: true,
+      foldableJson: true,
+      preview: false,
+    });
+    expect(invalid.find(".json-fold-view").exists()).toBe(false);
+    expect(invalid.find("pre").text()).toBe('{"broken": 1');
+
+    const empty = mountPayload({
+      payload: "{}",
+      payloadType: "json",
+      formatJson: true,
+      foldableJson: true,
+      preview: false,
+    });
+    expect(empty.find(".json-fold-view").exists()).toBe(false);
+    expect(empty.find("pre").text()).toBe("{}");
+  });
+});
