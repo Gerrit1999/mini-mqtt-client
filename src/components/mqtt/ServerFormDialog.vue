@@ -3,6 +3,7 @@
     :model-value="visible"
     :title="isEdit ? $t('server.editTitle') : $t('server.addTitle')"
     width="600px"
+    align-center
     destroy-on-close
     :close-on-click-modal="false"
     @update:model-value="$emit('update:visible', $event)"

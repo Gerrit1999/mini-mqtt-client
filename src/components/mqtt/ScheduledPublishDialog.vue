@@ -3,6 +3,7 @@
     v-model="dialogVisible"
     :title="isRunning ? `${$t('scheduled.title')} - ${$t('scheduled.running')}` : (isCompleted ? `${$t('scheduled.title')}` : $t('scheduled.title'))"
     width="700px"
+    align-center
     :close-on-click-modal="false"
     :close-on-press-escape="!isRunning"
     @close="handleClose"

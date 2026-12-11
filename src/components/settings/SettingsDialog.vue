@@ -3,6 +3,7 @@
     v-model="dialogVisible"
     :title="$t('settings.title')"
     width="800px"
+    align-center
     :close-on-click-modal="false"
     class="settings-dialog"
     @open="loadSettings"

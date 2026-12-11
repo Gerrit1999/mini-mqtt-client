@@ -198,7 +198,7 @@
     />
 
     <!-- 导入对话框 -->
-    <el-dialog v-model="showImportDialog" :title="$t('template.import')" width="500px">
+    <el-dialog v-model="showImportDialog" :title="$t('template.import')" width="500px" align-center>
       <el-upload
         ref="uploadRef"
         :auto-upload="false"

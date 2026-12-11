@@ -116,6 +116,7 @@ defineExpose({
     v-model="visible"
     :title="message?.topic || $t('messages.viewPayload')"
     width="760px"
+    align-center
     class="message-detail-dialog"
   >
     <div v-if="message" class="message-detail">

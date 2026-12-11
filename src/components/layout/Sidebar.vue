@@ -363,6 +363,7 @@
       v-model="showSubDialog"
       :title="isEditingSubscription ? $t('sidebar.editSubscription') : $t('sidebar.addSubscription')"
       width="420px"
+      align-center
       :close-on-click-modal="false"
     >
       <el-form :model="subFormData" label-width="80px">
@@ -421,6 +422,7 @@
       v-model="showPublishTopicDialog"
       :title="$t('sidebar.topicTree.publishDialog.title')"
       width="420px"
+      align-center
       :close-on-click-modal="false"
     >
       <el-form label-position="top">
@@ -450,6 +452,7 @@
       v-model="showMoveServerDialog"
       :title="$t('sidebar.actions.moveToGroup')"
       width="420px"
+      align-center
       :close-on-click-modal="false"
     >
       <el-form label-width="90px">

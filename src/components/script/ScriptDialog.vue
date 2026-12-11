@@ -3,6 +3,7 @@
     v-model="dialogVisible"
     :title="$t('script.title')"
     width="800px"
+    align-center
     :close-on-click-modal="false"
     @open="handleOpen"
   >
@@ -109,6 +110,7 @@
     v-model="showFunctionList"
     :title="$t('script.functions')"
     width="600px"
+    align-center
     :append-to-body="true"
     :close-on-click-modal="false"
   >

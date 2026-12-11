@@ -202,6 +202,7 @@
       v-model="timedMessageDialogVisible"
       :title="$t('timedMessage.title')"
       width="400px"
+      align-center
       :close-on-click-modal="false"
       :append-to-body="false"
     >
